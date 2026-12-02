@@ -6,15 +6,17 @@ import { getSnapshot } from './snapshot.ts'
 
 const DEFAULT_DIST = fileURLToPath(new URL('../dist', import.meta.url))
 const SNAPSHOT_TTL_MS = 2_000
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost'])
 
 export interface CreateServerOptions {
   db: Db
   port?: number
   distDir?: string
+  hostname?: string
 }
 
 export function createServer(options: CreateServerOptions): { server: Server<undefined>; url: string } {
-  const { db, port = 3001, distDir = DEFAULT_DIST } = options
+  const { db, port = 3001, distDir = DEFAULT_DIST, hostname = '127.0.0.1' } = options
   const startedAt = new Date().toISOString()
   const root = distDir === '' ? null : resolve(distDir)
   let cachedSnapshot: { body: string; at: number } | null = null
@@ -45,24 +47,29 @@ export function createServer(options: CreateServerOptions): { server: Server<und
 
   const server = Bun.serve({
     port,
+    hostname,
     async fetch(request) {
       const pathname = new URL(request.url).pathname
 
-      if (pathname === '/api/health') {
-        return Response.json({ ok: true, version: '2.0.0', startedAt })
-      }
-
-      if (pathname === '/api/snapshot') {
-        const now = Date.now()
-        if (cachedSnapshot === null || now - cachedSnapshot.at >= SNAPSHOT_TTL_MS) {
-          cachedSnapshot = { body: JSON.stringify(await getSnapshot(db)), at: now }
-        }
-        return new Response(cachedSnapshot.body, {
-          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-        })
-      }
-
       if (pathname === '/api' || pathname.startsWith('/api/')) {
+        if (request.method !== 'GET') {
+          return Response.json({ error: 'Method not allowed' }, { status: 405 })
+        }
+
+        if (pathname === '/api/health') {
+          return Response.json({ ok: true, version: '2.0.0', startedAt })
+        }
+
+        if (pathname === '/api/snapshot') {
+          const now = Date.now()
+          if (cachedSnapshot === null || now - cachedSnapshot.at >= SNAPSHOT_TTL_MS) {
+            cachedSnapshot = { body: JSON.stringify(await getSnapshot(db)), at: now }
+          }
+          return new Response(cachedSnapshot.body, {
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+          })
+        }
+
         return Response.json({ error: 'Not found' }, { status: 404 })
       }
 
@@ -74,5 +81,6 @@ export function createServer(options: CreateServerOptions): { server: Server<und
     },
   })
 
-  return { server, url: `http://127.0.0.1:${server.port}` }
+  const urlHost = LOOPBACK_HOSTS.has(hostname) ? '127.0.0.1' : hostname.includes(':') ? `[${hostname}]` : hostname
+  return { server, url: `http://${urlHost}:${server.port}` }
 }
