@@ -1,6 +1,22 @@
 const port = Number(process.env.PORT) || 3001
 const health = `http://127.0.0.1:${port}/api/health`
 
+async function apiListening(): Promise<boolean> {
+  try {
+    const response = await fetch(health, { signal: AbortSignal.timeout(1000) })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+if (await apiListening()) {
+  console.error(
+    `Port ${port} sudah dipakai oleh server Ruang yang sedang berjalan. Hentikan proses itu dulu, atau buka UI yang sudah ada di http://localhost:5173.`,
+  )
+  process.exit(1)
+}
+
 const commands = [
   ['bun', '--watch', 'server/index.ts'],
   ['bunx', 'vite'],
