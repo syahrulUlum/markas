@@ -89,7 +89,7 @@
   </div>
 
   {#if visible.length === 0}
-    <p class="empty">Belum ada tugas</p>
+    <p class="empty filtered-empty">Belum ada tugas</p>
   {:else}
     <ul class="list">
       {#each visible as task (task.id)}
@@ -286,6 +286,10 @@
   @media (min-width: 768px) {
     .chips,
     .list {
+      display: none;
+    }
+
+    .filtered-empty {
       display: none;
     }
 

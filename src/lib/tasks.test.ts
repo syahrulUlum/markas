@@ -21,7 +21,7 @@ test('tasksByStatus and dependencyNames resolve task titles', () => {
   const tasks = [
     { id: 'abcdef1234', title: 'Riset', status: 'todo', dependsOn: [] },
     { id: 'abcdef5678', title: 'Kirim', status: 'todo', dependsOn: ['abcdef1234'] },
-    { id: 'missing9876', title: 'Lapor', status: 'done', dependsOn: ['zzzzzz9999'] },
+    { id: 'missing9876', title: 'Lapor', status: 'done', dependsOn: ['zzzzzz9999extra'] },
   ] as Task[]
   expect(tasksByStatus(tasks, 'todo')).toHaveLength(2)
   expect(dependencyNames(tasks[1], tasks)).toEqual(['Riset'])
