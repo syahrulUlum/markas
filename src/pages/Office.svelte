@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { Room, Snapshot } from '../../lib/types.ts'
-  import { statusLabel } from '../lib/format.ts'
+  import BottomSheet from '../components/BottomSheet.svelte'
+  import { relativeTime, statusLabel } from '../lib/format.ts'
   import { summary } from '../lib/tasks.ts'
-  import { ROOMS, roomAgents } from '../scene/layout.ts'
+  import { deskViews, ROOMS } from '../scene/layout.ts'
   import type { OfficeHandle } from '../scene/office.ts'
 
   interface Props {
@@ -15,14 +16,32 @@
   let canvas = $state<HTMLCanvasElement | undefined>(undefined)
   let office = $state<OfficeHandle | null>(null)
   let failed = $state(false)
+  let loading = $state(true)
+  let selectedId = $state<string | null>(null)
   let mobile = false
   let activeRoom = $state<Room>('bizdev')
 
   const counts = $derived(summary(snapshot.agents, snapshot.tasks))
+  const selected = $derived(snapshot.agents.find((agent) => agent.id === selectedId) ?? null)
+  const fallbackRooms = $derived(
+    ROOMS.map((room) => ({ room, agents: deskViews(snapshot, room.id) })),
+  )
+
+  $effect(() => {
+    if (selectedId && !selected) selectedId = null
+  })
 
   function selectRoom(room: Room): void {
     activeRoom = room
     office?.setRoom(room)
+  }
+
+  function taskTitle(taskId: string | null): string {
+    return snapshot.tasks.find((task) => task.id === taskId)?.title ?? 'Tanpa tugas'
+  }
+
+  function lastSeen(iso: string | null): string {
+    return iso ? relativeTime(iso) : 'Belum pernah'
   }
 
   onMount(() => {
@@ -35,9 +54,16 @@
     void import('../scene/office.ts')
       .then(({ createOffice }) => {
         if (disposed || !canvas) return
-        office = createOffice(canvas, { mobile, reducedMotion, onSelect: () => {} })
+        office = createOffice(canvas, {
+          mobile,
+          reducedMotion,
+          onSelect: (id) => {
+            selectedId = id
+          },
+        })
         office.setSnapshot(snapshot)
         office.setRoom(mobile ? activeRoom : 'all')
+        loading = false
 
         const onResize = () => {
           mobile = mobileQuery.matches
@@ -50,6 +76,8 @@
         }
       })
       .catch(() => {
+        if (disposed) return
+        loading = false
         failed = true
       })
 
@@ -76,17 +104,17 @@
   {#if failed}
     <div class="fallback">
       <p class="note">Tampilan 3D tidak tersedia. Berikut isi kantor.</p>
-      {#each ROOMS as room (room.id)}
+      {#each fallbackRooms as { room, agents } (room.id)}
         <section class="room">
           <h3>{room.label}</h3>
-          {#if roomAgents(snapshot.agents, room.id).length === 0}
+          {#if agents.length === 0}
             <p class="empty">Kosong</p>
           {:else}
             <ul>
-              {#each roomAgents(snapshot.agents, room.id) as agent (agent.id)}
+              {#each agents as agent (agent.id)}
                 <li>
                   <span class="name">{agent.name}</span>
-                  <span class="state">{statusLabel(agent.online ? agent.status : 'offline')}</span>
+                  <span class="state">{statusLabel(agent.status)}</span>
                 </li>
               {/each}
             </ul>
@@ -95,8 +123,13 @@
       {/each}
     </div>
   {:else}
-    <div class="frame" role="img" aria-label="Kantor isometrik tiga ruangan">
-      <canvas bind:this={canvas} aria-hidden="true"></canvas>
+    <div class="stage">
+      <div class="frame" role="img" aria-label="Kantor isometrik">
+        <canvas bind:this={canvas} aria-hidden="true"></canvas>
+      </div>
+      {#if loading}
+        <p class="loading" role="status">Memuat kantor…</p>
+      {/if}
     </div>
 
     <div class="rooms" role="group" aria-label="Pilih ruangan">
@@ -112,6 +145,29 @@
     </div>
   {/if}
 </div>
+
+<BottomSheet open={selected !== null} title={selected?.name ?? ''} onclose={() => (selectedId = null)}>
+  {#if selected}
+    <dl class="detail">
+      <div class="row">
+        <dt>Peran</dt>
+        <dd>{selected.role}</dd>
+      </div>
+      <div class="row">
+        <dt>Status</dt>
+        <dd>{statusLabel(selected.online ? selected.status : 'offline')}</dd>
+      </div>
+      <div class="row">
+        <dt>Tugas</dt>
+        <dd>{taskTitle(selected.currentTaskId)}</dd>
+      </div>
+      <div class="row">
+        <dt>Terakhir dilihat</dt>
+        <dd>{lastSeen(selected.lastSeenAt)}</dd>
+      </div>
+    </dl>
+  {/if}
+</BottomSheet>
 
 <style>
   .office {
@@ -141,6 +197,10 @@
     color: var(--orange);
   }
 
+  .stage {
+    position: relative;
+  }
+
   .frame {
     overflow: hidden;
     border: 1px solid var(--line);
@@ -153,6 +213,20 @@
     display: block;
     width: 100%;
     height: min(52dvh, 420px);
+  }
+
+  .loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    border-radius: 16px;
+    background: rgb(243 230 210 / 55%);
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    pointer-events: none;
   }
 
   .rooms {
@@ -229,6 +303,23 @@
   .state {
     flex: none;
     color: var(--muted);
+  }
+
+  .detail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+  }
+
+  .row dt {
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  .row dd {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
   }
 
   @media (min-width: 768px) {

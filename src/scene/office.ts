@@ -1,11 +1,19 @@
 import * as THREE from 'three'
-import type { Room, Snapshot } from '../../lib/types.ts'
-import { ROOMS, ROOM_DEPTH, seatPosition, type RoomConfig } from './layout.ts'
+import type { AgentStatus, Room, Snapshot } from '../../lib/types.ts'
+import {
+  deskViews,
+  ROOMS,
+  ROOM_DEPTH,
+  SEATS_PER_ROOM,
+  seatPosition,
+  type DeskView,
+  type RoomConfig,
+} from './layout.ts'
 
 export interface OfficeOptions {
   mobile: boolean
   reducedMotion?: boolean
-  onSelect?: (agentId: string | null) => void
+  onSelect?: (agentId: string) => void
 }
 
 export interface OfficeHandle {
@@ -15,15 +23,127 @@ export interface OfficeHandle {
   dispose(): void
 }
 
+interface AgentVisual {
+  room: Room
+  seat: number
+  color: string
+  status: AgentStatus
+  group: THREE.Group
+  body: THREE.Group
+  armLeft: THREE.Group
+  armRight: THREE.Group
+  elbowLeft: THREE.Group
+  elbowRight: THREE.Group
+  paper: THREE.Mesh
+  mug: THREE.Mesh
+  bang: THREE.Group
+  shirt: THREE.MeshLambertMaterial
+  skin: THREE.MeshLambertMaterial
+  hair: THREE.MeshLambertMaterial
+  pants: THREE.MeshLambertMaterial
+  bubble: THREE.Sprite
+  bubbleCanvas: HTMLCanvasElement
+  bubbleTexture: THREE.CanvasTexture
+  title: string
+  phase: number
+}
+
 const ROOM_HEIGHT = 3
 const FLOOR_THICKNESS = 0.3
 const ISO_DISTANCE = 24
+const CHAIR_Z = 0.95
+const BUBBLE_WIDTH = 256
+const BUBBLE_HEIGHT = 64
 
-// Warm isometric diorama. Static decor only; live agent meshes arrive in Task 14.
+// Shared low-poly avatar kit; body materials are per agent so offline dimming stays isolated.
+const headGeometry = new THREE.SphereGeometry(0.2, 16, 12)
+const hairGeometry = new THREE.SphereGeometry(0.21, 12, 8)
+const cupGeometry = new THREE.CylinderGeometry(0.06, 0.05, 0.12, 8)
+const hitMaterial = new THREE.MeshBasicMaterial({ visible: false })
+
+function phaseFor(id: string): number {
+  let hash = 0
+  for (let index = 0; index < id.length; index++) {
+    hash = (hash * 31 + id.charCodeAt(index)) % 997
+  }
+  return (hash / 997) * Math.PI * 2
+}
+
+function roundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + width, y, x + width, y + height, radius)
+  ctx.arcTo(x + width, y + height, x, y + height, radius)
+  ctx.arcTo(x, y + height, x, y, radius)
+  ctx.arcTo(x, y, x + width, y, radius)
+  ctx.closePath()
+}
+
+function wrapTitle(ctx: CanvasRenderingContext2D, title: string): string[] {
+  const maxWidth = BUBBLE_WIDTH - 28
+  const words = title.split(' ')
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word
+    if (line && ctx.measureText(next).width > maxWidth) {
+      lines.push(line)
+      line = word
+    } else {
+      line = next
+    }
+  }
+  if (line) lines.push(line)
+
+  if (lines.length > 2) {
+    let tail = lines.slice(1).join(' ')
+    while (tail.length > 1 && ctx.measureText(`${tail}…`).width > maxWidth) tail = tail.slice(0, -1)
+    return [lines[0], `${tail}…`]
+  }
+
+  return lines.map((entry) => {
+    let fitted = entry
+    while (fitted.length > 1 && ctx.measureText(fitted).width > maxWidth) fitted = fitted.slice(0, -1)
+    return fitted
+  })
+}
+
+function drawBubble(canvas: HTMLCanvasElement, texture: THREE.CanvasTexture, title: string): void {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  ctx.clearRect(0, 0, BUBBLE_WIDTH, BUBBLE_HEIGHT)
+  roundedRect(ctx, 1.5, 1.5, BUBBLE_WIDTH - 3, BUBBLE_HEIGHT - 3, 14)
+  ctx.fillStyle = '#fffaf3'
+  ctx.fill()
+  ctx.strokeStyle = '#d8c4a8'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  ctx.fillStyle = '#2b2118'
+  ctx.font = '600 24px "Segoe UI", system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const lines = wrapTitle(ctx, title)
+  if (lines.length === 1) {
+    ctx.fillText(lines[0], BUBBLE_WIDTH / 2, BUBBLE_HEIGHT / 2 + 1)
+  } else {
+    ctx.fillText(lines[0], BUBBLE_WIDTH / 2, 22)
+    ctx.fillText(lines[1], BUBBLE_WIDTH / 2, 44)
+  }
+  texture.needsUpdate = true
+}
+
+// Warm isometric diorama with live agent avatars, status poses, and task bubbles.
 export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions): OfficeHandle {
   const { mobile, reducedMotion = false } = options
-  // Kept for Task 14 selection wiring so the public handle does not change.
-  void options.onSelect
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2))
@@ -65,6 +185,23 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     return material
   }
 
+  function boxWith(
+    parent: THREE.Object3D,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    depth: number,
+  ): THREE.Mesh {
+    const mesh = new THREE.Mesh(unitBox, material)
+    mesh.scale.set(width, height, depth)
+    mesh.position.set(x, y, z)
+    parent.add(mesh)
+    return mesh
+  }
+
   function box(
     parent: THREE.Object3D,
     color: string,
@@ -75,11 +212,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     height: number,
     depth: number,
   ): THREE.Mesh {
-    const mesh = new THREE.Mesh(unitBox, lambert(color))
-    mesh.scale.set(width, height, depth)
-    mesh.position.set(x, y, z)
-    parent.add(mesh)
-    return mesh
+    return boxWith(parent, lambert(color), x, y, z, width, height, depth)
   }
 
   function addRug(parent: THREE.Object3D, room: RoomConfig): void {
@@ -106,11 +239,6 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     screen.position.set(0, 1.4, -0.265)
     group.add(screen)
 
-    box(group, '#3f352c', 0, 0.03, 0.95, 0.52, 0.06, 0.52)
-    box(group, '#3f352c', 0, 0.24, 0.95, 0.09, 0.42, 0.09)
-    box(group, '#5b4a3a', 0, 0.48, 0.95, 0.62, 0.1, 0.62)
-    box(group, '#5b4a3a', 0, 0.76, 1.2, 0.62, 0.5, 0.1)
-
     parent.add(group)
   }
 
@@ -133,6 +261,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
   }
 
   const roomGroups = new Map<Room, THREE.Group>()
+  const deskChairs = new Map<string, THREE.Group>()
 
   for (const room of ROOMS) {
     const group = new THREE.Group()
@@ -145,16 +274,26 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
 
     addRug(group, room)
 
-    for (let seat = 1; seat <= 6; seat++) {
+    for (let seat = 1; seat <= SEATS_PER_ROOM; seat++) {
       const position = seatPosition(room.id, seat)
       addWorkstation(group, position.x, position.z, room.rug)
+
+      const chair = new THREE.Group()
+      chair.position.set(position.x, 0, position.z + CHAIR_Z)
+      addChair(chair)
+      group.add(chair)
+      deskChairs.set(`${room.id}:${seat}`, chair)
     }
 
-    addPlant(group, room.x - room.width / 2 + 0.75, ROOM_DEPTH / 2 - 0.75)
-    addCabinet(group, room.x + room.width / 2 - 1.15, ROOM_DEPTH / 2 - 0.55, room.rug)
+    addPlant(group, room.x - room.width / 2 + 0.55, ROOM_DEPTH / 2 - 0.75)
+    addCabinet(group, room.x + room.width / 2 - 1.15, ROOM_DEPTH / 2 - 0.35, room.rug)
 
     scene.add(group)
   }
+
+  const agentStates = new Map<string, AgentVisual>()
+  const agentsRoot = new THREE.Group()
+  scene.add(agentsRoot)
 
   let mode: Room | 'all' = 'all'
   let aspect = 1
@@ -180,13 +319,241 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     camera.updateProjectionMatrix()
   }
 
+  function refreshAgentVisibility(): void {
+    for (const state of agentStates.values()) {
+      state.group.visible = mode === 'all' || state.room === mode
+    }
+  }
+
   function frame(): void {
     const targetX = mode === 'all' ? 0 : (ROOMS.find((room) => room.id === mode)?.x ?? 0)
     for (const [id, group] of roomGroups) group.visible = mode === 'all' || mode === id
+    refreshAgentVisibility()
     camera.position.set(targetX + ISO_DISTANCE, ISO_DISTANCE, ISO_DISTANCE)
     camera.lookAt(targetX, 0.6, 0)
     applyFrustum()
     renderer.render(scene, camera)
+  }
+
+  function chairWorld(room: Room, seat: number): { x: number; z: number } {
+    const position = seatPosition(room, seat)
+    return { x: position.x, z: position.z + CHAIR_Z }
+  }
+
+  function bubbleHeight(seat: number, status: AgentStatus): number {
+    if (status === 'blocked') return 2.9
+    return seat % 2 === 0 ? 3 : 2.4
+  }
+
+  function addChair(parent: THREE.Object3D): void {
+    box(parent, '#3f352c', 0, 0.03, 0, 0.55, 0.06, 0.55)
+    box(parent, '#5b4a3a', 0, 0.24, 0, 0.09, 0.42, 0.09)
+    box(parent, '#5b4a3a', 0, 0.48, 0, 0.62, 0.1, 0.62)
+    box(parent, '#5b4a3a', 0, 0.76, 0.27, 0.62, 0.5, 0.1)
+  }
+
+  function createAgent(view: DeskView): AgentVisual {
+    const group = new THREE.Group()
+    group.userData.agentId = view.id
+
+    addChair(group)
+
+    const shirt = new THREE.MeshLambertMaterial({ color: view.color })
+    const skin = new THREE.MeshLambertMaterial({ color: '#e8b98f' })
+    const hair = new THREE.MeshLambertMaterial({ color: '#3a2a20' })
+    const pants = new THREE.MeshLambertMaterial({ color: '#4a3a2b' })
+
+    const body = new THREE.Group()
+    group.add(body)
+
+    boxWith(body, pants, -0.14, 0.34, -0.16, 0.16, 0.42, 0.22)
+    boxWith(body, pants, 0.14, 0.34, -0.16, 0.16, 0.42, 0.22)
+    boxWith(body, shirt, 0, 1, 0, 0.52, 0.52, 0.3)
+
+    const head = new THREE.Mesh(headGeometry, skin)
+    head.position.set(0, 1.47, -0.03)
+    head.scale.setScalar(0.95)
+    body.add(head)
+
+    const hairMesh = new THREE.Mesh(hairGeometry, hair)
+    hairMesh.position.set(0, 1.53, 0.01)
+    hairMesh.scale.set(1.02, 0.72, 1.02)
+    body.add(hairMesh)
+
+    function addArm(side: number): { shoulder: THREE.Group; elbow: THREE.Group } {
+      const shoulder = new THREE.Group()
+      shoulder.position.set(side * 0.3, 1.2, -0.02)
+      boxWith(shoulder, shirt, 0, -0.11, 0, 0.11, 0.22, 0.11)
+
+      const elbow = new THREE.Group()
+      elbow.position.set(0, -0.22, 0)
+      shoulder.add(elbow)
+      boxWith(elbow, shirt, 0, -0.1, 0, 0.1, 0.2, 0.1)
+      const hand = new THREE.Mesh(headGeometry, skin)
+      hand.scale.setScalar(0.26)
+      hand.position.set(0, -0.23, 0)
+      elbow.add(hand)
+
+      body.add(shoulder)
+      return { shoulder, elbow }
+    }
+
+    const leftArm = addArm(-1)
+    const rightArm = addArm(1)
+    const armLeft = leftArm.shoulder
+    const armRight = rightArm.shoulder
+    const elbowLeft = leftArm.elbow
+    const elbowRight = rightArm.elbow
+
+    const mug = new THREE.Mesh(cupGeometry, lambert('#fffaf3'))
+    mug.position.set(0.02, -0.27, -0.03)
+    elbowRight.add(mug)
+
+    const paper = new THREE.Mesh(unitBox, lambert('#fffaf3'))
+    paper.scale.set(0.44, 0.3, 0.02)
+    paper.position.set(0, 1.03, -0.42)
+    paper.rotation.x = -0.4
+    body.add(paper)
+
+    const bang = new THREE.Group()
+    bang.position.set(0.2, 2.15, 0.35)
+    boxWith(bang, basic('#e4572e'), 0, 0.09, 0, 0.12, 0.3, 0.08)
+    boxWith(bang, basic('#e4572e'), 0, -0.14, 0, 0.12, 0.12, 0.08)
+    group.add(bang)
+
+    const hitbox = new THREE.Mesh(unitBox, hitMaterial)
+    hitbox.scale.set(0.9, 1.7, 0.85)
+    hitbox.position.set(0, 0.9, -0.05)
+    group.add(hitbox)
+
+    const bubbleCanvas = document.createElement('canvas')
+    bubbleCanvas.width = BUBBLE_WIDTH
+    bubbleCanvas.height = BUBBLE_HEIGHT
+    const bubbleTexture = new THREE.CanvasTexture(bubbleCanvas)
+    bubbleTexture.colorSpace = THREE.SRGBColorSpace
+    const bubble = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: bubbleTexture, transparent: true, depthWrite: false }),
+    )
+    bubble.scale.set(3.4, 0.85, 1)
+    // Adjacent columns use different bubble heights so labels in a row do not stack.
+    bubble.position.set(0, bubbleHeight(view.seat, view.status), 0)
+    group.add(bubble)
+
+    const position = chairWorld(view.room, view.seat)
+    group.position.set(position.x, 0, position.z)
+
+    const state: AgentVisual = {
+      room: view.room,
+      seat: view.seat,
+      color: view.color,
+      status: view.status,
+      group,
+      body,
+      armLeft,
+      armRight,
+      elbowLeft,
+      elbowRight,
+      paper,
+      mug,
+      bang,
+      shirt,
+      skin,
+      hair,
+      pants,
+      bubble,
+      bubbleCanvas,
+      bubbleTexture,
+      title: '',
+      phase: phaseFor(view.id),
+    }
+
+    applyStatus(state)
+    poseAgent(state, 0, true)
+    agentsRoot.add(group)
+    return state
+  }
+
+  function applyStatus(state: AgentVisual): void {
+    const offline = state.status === 'offline'
+    for (const material of [state.shirt, state.skin, state.hair, state.pants]) {
+      material.transparent = offline
+      material.opacity = offline ? 0.4 : 1
+      material.depthWrite = !offline
+      material.needsUpdate = true
+    }
+    state.bubble.material.opacity = offline ? 0.45 : 1
+  }
+
+  function poseAgent(state: AgentVisual, time: number, still: boolean): void {
+    const { body, armLeft, armRight, elbowLeft, elbowRight, mug } = state
+    body.rotation.x = 0
+    armLeft.rotation.x = 0.1
+    armRight.rotation.x = 0.1
+    elbowLeft.rotation.x = 0.1
+    elbowRight.rotation.x = 0.1
+    state.paper.visible = false
+    state.mug.visible = false
+    state.bang.visible = false
+
+    switch (state.status) {
+      case 'working': {
+        const beat = Math.sin(time * 8 + state.phase) * 0.16
+        body.rotation.x = -0.08
+        armLeft.rotation.x = 0.8 + beat
+        elbowLeft.rotation.x = 0.45 - beat
+        armRight.rotation.x = 0.8 - beat
+        elbowRight.rotation.x = 0.45 + beat
+        break
+      }
+      case 'reviewing': {
+        body.rotation.x = 0.16
+        armLeft.rotation.x = 0.8
+        elbowLeft.rotation.x = 0.7
+        armRight.rotation.x = 0.8
+        elbowRight.rotation.x = 0.7
+        state.paper.visible = true
+        break
+      }
+      case 'idle': {
+        const sip = still ? 0 : Math.sin(time * 1.3 + state.phase) * 0.14
+        body.rotation.x = 0.05
+        armLeft.rotation.x = 0.15
+        elbowLeft.rotation.x = 0.15
+        armRight.rotation.x = 1.0 + sip
+        elbowRight.rotation.x = 1.4 + sip
+        state.mug.visible = true
+        break
+      }
+      case 'blocked': {
+        state.bang.visible = still || Math.sin(time * 5 + state.phase) > -0.35
+        break
+      }
+      case 'offline':
+        break
+    }
+
+    // Keep the cup upright while the forearm rotates toward the face.
+    mug.rotation.x = -(body.rotation.x + armRight.rotation.x + elbowRight.rotation.x)
+  }
+
+  function poseAll(time: number, still: boolean): void {
+    for (const state of agentStates.values()) poseAgent(state, time, still)
+  }
+
+  function updateBubble(state: AgentVisual, title: string): void {
+    if (state.title === title) return
+    state.title = title
+    drawBubble(state.bubbleCanvas, state.bubbleTexture, title)
+  }
+
+  function removeAgent(state: AgentVisual): void {
+    agentsRoot.remove(state.group)
+    state.bubbleTexture.dispose()
+    state.bubble.material.dispose()
+    state.shirt.dispose()
+    state.skin.dispose()
+    state.hair.dispose()
+    state.pants.dispose()
   }
 
   let raf = 0
@@ -199,7 +566,15 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     raf = requestAnimationFrame(loop)
     if (time - lastFrame < minFrameDelta) return
     lastFrame = time
+    animateAgents(time / 1000)
     renderer.render(scene, camera)
+  }
+
+  function animateAgents(time: number): void {
+    for (const state of agentStates.values()) {
+      if (!state.group.visible || state.status === 'offline') continue
+      poseAgent(state, time, false)
+    }
   }
 
   function start(): void {
@@ -236,17 +611,103 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     renderer.render(scene, camera)
   }
 
+  const raycaster = new THREE.Raycaster()
+  const pointer = new THREE.Vector2()
+  let press: { x: number; y: number } | null = null
+
+  function onPointerDown(event: PointerEvent): void {
+    press = { x: event.clientX, y: event.clientY }
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    if (!press) return
+    const dx = event.clientX - press.x
+    const dy = event.clientY - press.y
+    press = null
+    if (dx * dx + dy * dy > 64) return
+
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width < 1 || rect.height < 1) return
+    pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    )
+    raycaster.setFromCamera(pointer, camera)
+    const targets: THREE.Object3D[] = []
+    for (const state of agentStates.values()) {
+      if (state.group.visible) targets.push(state.group)
+    }
+    const hits = raycaster.intersectObjects(targets, true)
+    const hit = hits[0]
+    if (!hit) return
+
+    let node: THREE.Object3D | null = hit.object
+    while (node && typeof node.userData.agentId !== 'string') node = node.parent
+    if (node && typeof node.userData.agentId === 'string') options.onSelect?.(node.userData.agentId)
+  }
+
+  function onPointerCancel(): void {
+    press = null
+  }
+
+  canvas.addEventListener('pointerdown', onPointerDown)
+  canvas.addEventListener('pointerup', onPointerUp)
+  canvas.addEventListener('pointercancel', onPointerCancel)
+
   frame()
   resize()
   start()
 
-  let currentSnapshot: Snapshot | null = null
-
   return {
     setSnapshot(snapshot: Snapshot): void {
-      // Retained for Task 14, which will reconcile agent meshes against this data.
-      currentSnapshot = snapshot
-      renderer.render(scene, camera)
+      const seen = new Set<string>()
+      const occupied = new Set<string>()
+
+      for (const room of ROOMS) {
+        for (const view of deskViews(snapshot, room.id)) {
+          seen.add(view.id)
+          occupied.add(`${view.room}:${view.seat}`)
+          let state = agentStates.get(view.id)
+
+          if (!state) {
+            state = createAgent(view)
+            agentStates.set(view.id, state)
+          } else {
+            if (state.room !== view.room || state.seat !== view.seat) {
+              state.room = view.room
+              state.seat = view.seat
+              const position = chairWorld(view.room, view.seat)
+              state.group.position.set(position.x, 0, position.z)
+            }
+            if (state.color !== view.color) {
+              state.color = view.color
+              state.shirt.color.set(view.color)
+            }
+            if (state.status !== view.status) {
+              state.status = view.status
+              applyStatus(state)
+            }
+          }
+
+          updateBubble(state, view.taskTitle)
+          const height = bubbleHeight(view.seat, view.status)
+          if (state.bubble.position.y !== height) state.bubble.position.y = height
+          state.group.visible = mode === 'all' || view.room === mode
+        }
+      }
+
+      for (const [id, state] of agentStates) {
+        if (seen.has(id)) continue
+        removeAgent(state)
+        agentStates.delete(id)
+      }
+
+      for (const [key, chair] of deskChairs) chair.visible = !occupied.has(key)
+
+      if (!running) {
+        poseAll(reducedMotion ? 0 : performance.now() / 1000, reducedMotion)
+        if (document.visibilityState !== 'hidden') renderer.render(scene, camera)
+      }
     },
     setRoom(room: Room | 'all'): void {
       mode = room
@@ -256,7 +717,15 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     dispose(): void {
       stop()
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointercancel', onPointerCancel)
       scene.traverse((object) => {
+        if (object instanceof THREE.Sprite) {
+          object.material.map?.dispose()
+          object.material.dispose()
+          return
+        }
         if (!(object instanceof THREE.Mesh)) return
         object.geometry.dispose()
         const material = object.material
@@ -266,6 +735,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
           material.dispose()
         }
       })
+      agentStates.clear()
       renderer.dispose()
     },
   }
