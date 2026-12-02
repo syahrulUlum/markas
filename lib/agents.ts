@@ -63,14 +63,18 @@ export async function registerAgent(db: Db, input: RegisterAgentInput): Promise<
   const existing = await findAgentRow(db, name)
 
   if (existing) {
+    const currentRoom = String(existing.room) as Room
+    const room = input.room ?? currentRoom
+    // A moved agent must not carry a colliding seat into the new room.
+    const seat = input.seat ?? (room === currentRoom ? Number(existing.seat) : await nextSeat(db, room))
     await db.execute({
       sql: `UPDATE agents SET role = ?, harness = ?, room = ?, seat = ?, color = ?,
               is_orchestrator = ?, last_seen_at = ? WHERE id = ?`,
       args: [
         input.role ?? String(existing.role),
         input.harness ?? String(existing.harness),
-        input.room ?? String(existing.room),
-        input.seat ?? Number(existing.seat),
+        room,
+        seat,
         input.color ?? String(existing.color),
         input.orchestrator === undefined ? Number(existing.is_orchestrator) : input.orchestrator ? 1 : 0,
         nowIso,

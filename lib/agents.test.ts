@@ -58,3 +58,33 @@ test('update keeps unprovided fields and status validates names and task IDs', a
     await expect(setAgentStatus(db, 'raka', 'working', 'nosuchtask')).rejects.toThrow('Unknown task: nosuchtask')
   })
 })
+
+test('moving to an empty room takes seat one and stays unique', async () => {
+  await withTestDb(async (db) => {
+    const raka = await registerAgent(db, { name: 'raka', room: 'bizdev' })
+    const sekar = await registerAgent(db, { name: 'sekar', room: 'bizdev' })
+    expect([raka.seat, sekar.seat]).toEqual([1, 2])
+
+    const moved = await registerAgent(db, { name: 'raka', room: 'studio' })
+    expect(moved.seat).toBe(1)
+
+    const next = await registerAgent(db, { name: 'mira', room: 'studio' })
+    expect(next.seat).toBe(2)
+  })
+})
+
+test('moving into an occupied room takes the lowest free seat', async () => {
+  await withTestDb(async (db) => {
+    await registerAgent(db, { name: 'raka', room: 'bizdev' })
+    await registerAgent(db, { name: 'sekar', room: 'bizdev' })
+    await registerAgent(db, { name: 'mira', room: 'studio' })
+
+    const moved = await registerAgent(db, { name: 'raka', room: 'studio' })
+    expect(moved.seat).toBe(2)
+    const studioSeats = (await listAgents(db))
+      .filter((agent) => agent.room === 'studio')
+      .map((agent) => agent.seat)
+      .sort((a, b) => a - b)
+    expect(studioSeats).toEqual([1, 2])
+  })
+})
