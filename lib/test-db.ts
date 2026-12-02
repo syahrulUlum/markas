@@ -9,8 +9,9 @@ async function removeDir(dir: string): Promise<void> {
       rmSync(dir, { recursive: true, force: true })
       return
     } catch (error) {
-      // Windows keeps the closed libsql file locked for about a second.
-      if (attempt === 79) throw error
+      // Windows keeps the closed libsql file locked until its statements are finalized.
+      if (attempt === 169) throw error
+      Bun.gc(true)
       await Bun.sleep(25)
     }
   }

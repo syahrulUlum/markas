@@ -1,0 +1,214 @@
+import type { Row } from '@libsql/client'
+import { getAgentByName, setAgentStatus, touchAgent } from './agents.ts'
+import type { Db } from './db.ts'
+import { recordEvent } from './events.ts'
+import { newId, resolveOne } from './ids.ts'
+import { parseJakarta } from './time.ts'
+import type { Task, TaskStatus } from './types.ts'
+
+const STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done', 'blocked']
+
+export interface AddTaskInput {
+  title: string
+  description?: string
+  assignee?: string
+  priority?: number
+  dueAt?: string
+  createdBy?: string
+}
+
+export interface TaskFilter {
+  agent?: string
+  status?: TaskStatus
+}
+
+export interface ClaimResult {
+  task: Task
+  warnings: string[]
+}
+
+function toTask(row: Row, dependsOn: string[]): Task {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    description: String(row.description),
+    status: String(row.status) as TaskStatus,
+    assignee: row.assignee == null ? null : String(row.assignee),
+    priority: Number(row.priority),
+    dueAt: row.due_at == null ? null : String(row.due_at),
+    createdBy: row.created_by == null ? null : String(row.created_by),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    dependsOn,
+  }
+}
+
+async function dependsOnFor(db: Db, taskId: string): Promise<string[]> {
+  const result = await db.execute({
+    sql: 'SELECT depends_on FROM task_dependencies WHERE task_id = ? ORDER BY depends_on',
+    args: [taskId],
+  })
+  return result.rows.map((row) => String(row.depends_on))
+}
+
+async function resolveTaskRow(db: Db, taskRef: string): Promise<Row> {
+  const result = await db.execute('SELECT * FROM tasks')
+  const rows = result.rows.map((row) => ({ id: String(row.id), row }))
+  return resolveOne(rows, taskRef, 'task').row
+}
+
+export async function resolveTask(db: Db, taskRef: string): Promise<Task> {
+  const row = await resolveTaskRow(db, taskRef)
+  return toTask(row, await dependsOnFor(db, String(row.id)))
+}
+
+export async function getTask(db: Db, taskRef: string): Promise<Task> {
+  return resolveTask(db, taskRef)
+}
+
+export async function addTask(db: Db, input: AddTaskInput): Promise<Task> {
+  const title = input.title.trim()
+  if (title.length === 0 || title.length > 120) throw new Error('Invalid task title')
+  const priority = input.priority ?? 0
+  if (!Number.isInteger(priority)) throw new Error('Invalid task priority')
+  const dueAt = input.dueAt === undefined ? null : parseJakarta(input.dueAt)
+  const assignee = input.assignee === undefined ? undefined : await getAgentByName(db, input.assignee)
+  const createdBy = input.createdBy === undefined ? undefined : await getAgentByName(db, input.createdBy)
+
+  const id = newId()
+  const now = new Date().toISOString()
+  await db.execute({
+    sql: `INSERT INTO tasks
+            (id, title, description, status, assignee, priority, due_at, created_by, created_at, updated_at)
+          VALUES (?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?)`,
+    args: [
+      id,
+      title,
+      input.description ?? '',
+      assignee?.id ?? null,
+      priority,
+      dueAt,
+      createdBy?.id ?? null,
+      now,
+      now,
+    ],
+  })
+  if (assignee) await touchAgent(db, assignee.name)
+  if (createdBy) await touchAgent(db, createdBy.name)
+  await recordEvent(db, { type: 'create', message: 'Tugas dibuat', taskId: id, agentId: createdBy?.id })
+  return getTask(db, id)
+}
+
+export async function assignTask(
+  db: Db,
+  taskRef: string,
+  agentName: string,
+  assignedBy?: string,
+): Promise<Task> {
+  const task = await resolveTask(db, taskRef)
+  const agent = await getAgentByName(db, agentName)
+  const actor = assignedBy === undefined ? undefined : await getAgentByName(db, assignedBy)
+
+  await db.execute({
+    sql: 'UPDATE tasks SET assignee = ?, updated_at = ? WHERE id = ?',
+    args: [agent.id, new Date().toISOString(), task.id],
+  })
+  await touchAgent(db, agent.name)
+  if (actor) await touchAgent(db, actor.name)
+  await recordEvent(db, {
+    type: 'assign',
+    message: `Ditugaskan ke ${agent.name}`,
+    taskId: task.id,
+    agentId: actor?.id,
+  })
+  return getTask(db, task.id)
+}
+
+export async function claimTask(db: Db, taskRef: string, agentName: string): Promise<ClaimResult> {
+  const task = await resolveTask(db, taskRef)
+  const agent = await getAgentByName(db, agentName)
+
+  if (task.assignee !== null && task.assignee !== agent.id) {
+    const holder = await db.execute({
+      sql: 'SELECT name FROM agents WHERE id = ?',
+      args: [task.assignee],
+    })
+    const name = holder.rows[0] ? String(holder.rows[0].name) : task.assignee
+    throw new Error(`Task already held by ${name}`)
+  }
+
+  const open = await db.execute({
+    sql: `SELECT d.depends_on FROM task_dependencies d
+          JOIN tasks t ON t.id = d.depends_on
+          WHERE d.task_id = ? AND t.status <> 'done'
+          ORDER BY d.depends_on`,
+    args: [task.id],
+  })
+  const warnings = open.rows.map((row) => `Menunggu ${String(row.depends_on)}`)
+
+  await db.execute({
+    sql: `UPDATE tasks SET assignee = ?, status = 'doing', updated_at = ? WHERE id = ?`,
+    args: [agent.id, new Date().toISOString(), task.id],
+  })
+  await setAgentStatus(db, agent.name, 'working', task.id)
+  await recordEvent(db, {
+    type: 'claim',
+    message: `Diklaim oleh ${agent.name}`,
+    taskId: task.id,
+    agentId: agent.id,
+  })
+  return { task: await getTask(db, task.id), warnings }
+}
+
+export async function setTaskStatus(db: Db, taskRef: string, status: TaskStatus): Promise<Task> {
+  if (!STATUSES.includes(status)) throw new Error(`Invalid task status: ${status}`)
+  const task = await resolveTask(db, taskRef)
+  await db.execute({
+    sql: 'UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?',
+    args: [status, new Date().toISOString(), task.id],
+  })
+  await recordEvent(db, { type: 'status', message: `Status → ${status}`, taskId: task.id })
+  return getTask(db, task.id)
+}
+
+export async function addDependency(db: Db, taskRef: string, dependsOnRef: string): Promise<void> {
+  const task = await resolveTask(db, taskRef)
+  const dependsOn = await resolveTask(db, dependsOnRef)
+  if (task.id === dependsOn.id) throw new Error('A task cannot depend on itself')
+  await db.execute({
+    sql: 'INSERT OR IGNORE INTO task_dependencies (task_id, depends_on) VALUES (?, ?)',
+    args: [task.id, dependsOn.id],
+  })
+}
+
+export async function listTasks(db: Db, filter: TaskFilter = {}): Promise<Task[]> {
+  const clauses: string[] = []
+  const args: string[] = []
+  if (filter.agent !== undefined) {
+    const agent = await getAgentByName(db, filter.agent)
+    clauses.push('assignee = ?')
+    args.push(agent.id)
+  }
+  if (filter.status !== undefined) {
+    clauses.push('status = ?')
+    args.push(filter.status)
+  }
+  const where = clauses.length === 0 ? '' : ` WHERE ${clauses.join(' AND ')}`
+  const result = await db.execute({ sql: `SELECT * FROM tasks${where}`, args })
+
+  const depsResult = await db.execute(
+    'SELECT task_id, depends_on FROM task_dependencies ORDER BY task_id, depends_on',
+  )
+  const deps = new Map<string, string[]>()
+  for (const row of depsResult.rows) {
+    const key = String(row.task_id)
+    deps.set(key, [...(deps.get(key) ?? []), String(row.depends_on)])
+  }
+
+  const tasks = result.rows.map((row) => toTask(row, deps.get(String(row.id)) ?? []))
+  const open = tasks.filter((task) => task.status !== 'done')
+  const done = tasks.filter((task) => task.status === 'done')
+  open.sort((a, b) => b.priority - a.priority || a.createdAt.localeCompare(b.createdAt))
+  done.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  return [...open, ...done]
+}
