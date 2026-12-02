@@ -1,0 +1,27 @@
+{
+  "name": "ruang-v2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "dev:server": "bun --watch server/index.ts",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "bun server/index.ts",
+    "test": "bun test",
+    "ruang": "bun cli/index.ts"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "svelte": "^5.60.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@types/bun": "^1.4.5",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}
