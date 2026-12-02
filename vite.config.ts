@@ -3,6 +3,10 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 
 export default defineConfig({
   plugins: [svelte()],
+  // The lazy scene imports three plus its addons; dedupe keeps one Three.js instance in dev.
+  resolve: {
+    dedupe: ['three'],
+  },
   build: {
     target: 'es2022',
     rolldownOptions: {
