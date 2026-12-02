@@ -1,0 +1,68 @@
+import { expect, test } from 'bun:test'
+import { exportAll, importAll } from './backup.ts'
+import { listAgents, registerAgent } from './agents.ts'
+import { addTask, addDependency, getTask } from './tasks.ts'
+import { addCalendarEvent, listCalendarEvents } from './calendar.ts'
+import { listEvents, recordEvent } from './events.ts'
+import { withTestDb } from './test-db.ts'
+
+test('export and import round-trip into an empty database', async () => {
+  await withTestDb(async (source) => {
+    await registerAgent(source, { name: 'raka', role: 'tender' })
+    const task = await addTask(source, { title: 'Cari tender', assignee: 'raka' })
+    const backup = await exportAll(source)
+
+    await withTestDb(async (target) => {
+      await importAll(target, backup)
+      expect((await listAgents(target)).map((a) => a.name)).toEqual(['raka'])
+      expect((await getTask(target, task.id)).title).toBe('Cari tender')
+    })
+  })
+})
+
+test('import upserts without deleting unrelated rows', async () => {
+  await withTestDb(async (source) => {
+    await registerAgent(source, { name: 'raka' })
+    const backup = await exportAll(source)
+    await withTestDb(async (target) => {
+      await registerAgent(target, { name: 'sekar' })
+      await importAll(target, backup)
+      expect((await listAgents(target)).map((a) => a.name).sort()).toEqual(['raka', 'sekar'])
+    })
+  })
+})
+
+test('unsupported versions are rejected', async () => {
+  await withTestDb(async (db) => {
+    await expect(importAll(db, { version: 2 } as never)).rejects.toThrow('Unsupported backup version')
+  })
+})
+
+test('round-trips dependencies, calendar events, and activity events', async () => {
+  await withTestDb(async (source) => {
+    await registerAgent(source, { name: 'raka', role: 'tender' })
+    const first = await addTask(source, { title: 'Riset tender' })
+    const second = await addTask(source, { title: 'Kirim dokumen', assignee: 'raka' })
+    await addDependency(source, second.id, first.id)
+    const meeting = await addCalendarEvent(source, {
+      title: 'Kickoff',
+      startAt: '2026-12-04',
+      agent: 'raka',
+      task: second.id,
+    })
+    const note = await recordEvent(source, { type: 'note', message: 'Catatan', taskId: second.id })
+    const backup = await exportAll(source)
+
+    await withTestDb(async (target) => {
+      await importAll(target, backup)
+      await importAll(target, backup)
+
+      expect((await getTask(target, second.id)).dependsOn).toEqual([first.id])
+
+      const events = await listCalendarEvents(target, { from: '2026-12-01', to: '2026-12-31' })
+      expect(events.map((event) => event.id)).toEqual([meeting.id])
+
+      expect((await listEvents(target)).find((event) => event.id === note.id)?.message).toBe('Catatan')
+    })
+  })
+})
