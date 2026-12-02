@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { AgentStatus, Room, Snapshot } from '../../lib/types.ts'
 import {
   deskViews,
@@ -60,6 +61,27 @@ const headGeometry = new THREE.SphereGeometry(0.2, 16, 12)
 const hairGeometry = new THREE.SphereGeometry(0.21, 12, 8)
 const cupGeometry = new THREE.CylinderGeometry(0.06, 0.05, 0.12, 8)
 const hitMaterial = new THREE.MeshBasicMaterial({ visible: false })
+
+function buildChairGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const add = (x: number, y: number, z: number, width: number, height: number, depth: number): void => {
+    const part = new THREE.BoxGeometry(width, height, depth)
+    part.translate(x, y, z)
+    parts.push(part)
+  }
+  add(0, 0.03, 0, 0.55, 0.06, 0.55)
+  add(0, 0.24, 0, 0.09, 0.42, 0.09)
+  add(0, 0.48, 0, 0.62, 0.1, 0.62)
+  add(0, 0.76, 0.27, 0.62, 0.5, 0.1)
+
+  const merged = mergeGeometries(parts)
+  for (const part of parts) part.dispose()
+  if (!merged) throw new Error('Failed to merge chair geometry')
+  return merged
+}
+
+// One shared chair mesh per seat keeps the avatar and empty-desk draw count low.
+const chairGeometry = buildChairGeometry()
 
 function phaseFor(id: string): number {
   let hash = 0
@@ -202,17 +224,40 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     return mesh
   }
 
-  function box(
-    parent: THREE.Object3D,
-    color: string,
+  type BoxBatches = Map<THREE.Material, THREE.Matrix4[]>
+
+  function batchBox(
+    batches: BoxBatches,
+    material: THREE.Material,
     x: number,
     y: number,
     z: number,
     width: number,
     height: number,
     depth: number,
-  ): THREE.Mesh {
-    return boxWith(parent, lambert(color), x, y, z, width, height, depth)
+  ): void {
+    let matrices = batches.get(material)
+    if (!matrices) {
+      matrices = []
+      batches.set(material, matrices)
+    }
+    matrices.push(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y, z),
+        new THREE.Quaternion(),
+        new THREE.Vector3(width, height, depth),
+      ),
+    )
+  }
+
+  // One instanced draw per material per room replaces hundreds of desk/cabinet meshes.
+  function flushBoxes(parent: THREE.Object3D, batches: BoxBatches): void {
+    for (const [material, matrices] of batches) {
+      const mesh = new THREE.InstancedMesh(unitBox, material, matrices.length)
+      for (let index = 0; index < matrices.length; index++) mesh.setMatrixAt(index, matrices[index])
+      mesh.instanceMatrix.needsUpdate = true
+      parent.add(mesh)
+    }
   }
 
   function addRug(parent: THREE.Object3D, room: RoomConfig): void {
@@ -223,23 +268,15 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     parent.add(rug)
   }
 
-  function addWorkstation(parent: THREE.Object3D, x: number, z: number, accent: string): void {
-    const group = new THREE.Group()
-    group.position.set(x, 0, z)
+  function addWorkstationBoxes(batches: BoxBatches, x: number, z: number, accent: string): void {
+    batchBox(batches, lambert('#b07a50'), x, 0.84, z, 2.2, 0.12, 1.1)
+    batchBox(batches, lambert('#8a5d3b'), x - 0.96, 0.42, z, 0.12, 0.84, 1)
+    batchBox(batches, lambert('#8a5d3b'), x + 0.96, 0.42, z, 0.12, 0.84, 1)
 
-    box(group, '#b07a50', 0, 0.84, 0, 2.2, 0.12, 1.1)
-    box(group, '#8a5d3b', -0.96, 0.42, 0, 0.12, 0.84, 1)
-    box(group, '#8a5d3b', 0.96, 0.42, 0, 0.12, 0.84, 1)
-
-    box(group, '#2b2118', 0, 0.93, -0.3, 0.44, 0.06, 0.26)
-    box(group, '#2b2118', 0, 1.06, -0.3, 0.1, 0.32, 0.1)
-    box(group, '#2b2118', 0, 1.4, -0.3, 0.76, 0.46, 0.06)
-    const screen = new THREE.Mesh(unitBox, basic(accent))
-    screen.scale.set(0.62, 0.34, 0.012)
-    screen.position.set(0, 1.4, -0.265)
-    group.add(screen)
-
-    parent.add(group)
+    batchBox(batches, lambert('#2b2118'), x, 0.93, z - 0.3, 0.44, 0.06, 0.26)
+    batchBox(batches, lambert('#2b2118'), x, 1.06, z - 0.3, 0.1, 0.32, 0.1)
+    batchBox(batches, lambert('#2b2118'), x, 1.4, z - 0.3, 0.76, 0.46, 0.06)
+    batchBox(batches, basic(accent), x, 1.4, z - 0.265, 0.62, 0.34, 0.012)
   }
 
   function addPlant(parent: THREE.Object3D, x: number, z: number): void {
@@ -253,19 +290,20 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     parent.add(leaves)
   }
 
-  function addCabinet(parent: THREE.Object3D, x: number, z: number, accent: string): void {
-    box(parent, '#9b6b45', x, 0.5, z, 1.8, 1, 0.55)
-    box(parent, accent, x - 0.55, 1.12, z, 0.22, 0.24, 0.34)
-    box(parent, '#f2b134', x - 0.28, 1.1, z, 0.18, 0.2, 0.3)
-    box(parent, '#3a86ff', x + 0.02, 1.14, z, 0.2, 0.28, 0.32)
+  function addCabinetBoxes(batches: BoxBatches, x: number, z: number, accent: string): void {
+    batchBox(batches, lambert('#9b6b45'), x, 0.5, z, 1.8, 1, 0.55)
+    batchBox(batches, lambert(accent), x - 0.55, 1.12, z, 0.22, 0.24, 0.34)
+    batchBox(batches, lambert('#f2b134'), x - 0.28, 1.1, z, 0.18, 0.2, 0.3)
+    batchBox(batches, lambert('#3a86ff'), x + 0.02, 1.14, z, 0.2, 0.28, 0.32)
   }
 
   const roomGroups = new Map<Room, THREE.Group>()
-  const deskChairs = new Map<string, THREE.Group>()
+  const deskChairs = new Map<string, THREE.Object3D>()
 
   for (const room of ROOMS) {
     const group = new THREE.Group()
     roomGroups.set(room.id, group)
+    const boxes: BoxBatches = new Map()
 
     const floor = new THREE.Mesh(unitBox, lambert(room.floor))
     floor.scale.set(room.width, FLOOR_THICKNESS, ROOM_DEPTH)
@@ -276,17 +314,17 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
 
     for (let seat = 1; seat <= SEATS_PER_ROOM; seat++) {
       const position = seatPosition(room.id, seat)
-      addWorkstation(group, position.x, position.z, room.rug)
+      addWorkstationBoxes(boxes, position.x, position.z, room.rug)
 
-      const chair = new THREE.Group()
+      const chair = new THREE.Mesh(chairGeometry, lambert('#5b4a3a'))
       chair.position.set(position.x, 0, position.z + CHAIR_Z)
-      addChair(chair)
       group.add(chair)
       deskChairs.set(`${room.id}:${seat}`, chair)
     }
 
     addPlant(group, room.x - room.width / 2 + 0.55, ROOM_DEPTH / 2 - 0.75)
-    addCabinet(group, room.x + room.width / 2 - 1.15, ROOM_DEPTH / 2 - 0.35, room.rug)
+    addCabinetBoxes(boxes, room.x + room.width / 2 - 1.15, ROOM_DEPTH / 2 - 0.35, room.rug)
+    flushBoxes(group, boxes)
 
     scene.add(group)
   }
@@ -345,18 +383,12 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     return seat % 2 === 0 ? 3 : 2.4
   }
 
-  function addChair(parent: THREE.Object3D): void {
-    box(parent, '#3f352c', 0, 0.03, 0, 0.55, 0.06, 0.55)
-    box(parent, '#5b4a3a', 0, 0.24, 0, 0.09, 0.42, 0.09)
-    box(parent, '#5b4a3a', 0, 0.48, 0, 0.62, 0.1, 0.62)
-    box(parent, '#5b4a3a', 0, 0.76, 0.27, 0.62, 0.5, 0.1)
-  }
-
   function createAgent(view: DeskView): AgentVisual {
     const group = new THREE.Group()
     group.userData.agentId = view.id
 
-    addChair(group)
+    const chair = new THREE.Mesh(chairGeometry, lambert('#5b4a3a'))
+    group.add(chair)
 
     const shirt = new THREE.MeshLambertMaterial({ color: view.color })
     const skin = new THREE.MeshLambertMaterial({ color: '#e8b98f' })
@@ -366,8 +398,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     const body = new THREE.Group()
     group.add(body)
 
-    boxWith(body, pants, -0.14, 0.34, -0.16, 0.16, 0.42, 0.22)
-    boxWith(body, pants, 0.14, 0.34, -0.16, 0.16, 0.42, 0.22)
+    boxWith(body, pants, 0, 0.34, -0.16, 0.42, 0.42, 0.22)
     boxWith(body, shirt, 0, 1, 0, 0.52, 0.52, 0.3)
 
     const head = new THREE.Mesh(headGeometry, skin)
@@ -388,11 +419,8 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
       const elbow = new THREE.Group()
       elbow.position.set(0, -0.22, 0)
       shoulder.add(elbow)
-      boxWith(elbow, shirt, 0, -0.1, 0, 0.1, 0.2, 0.1)
-      const hand = new THREE.Mesh(headGeometry, skin)
-      hand.scale.setScalar(0.26)
-      hand.position.set(0, -0.23, 0)
-      elbow.add(hand)
+      // Bare forearm block doubles as the hand and saves a draw call per arm.
+      boxWith(elbow, skin, 0, -0.1, 0, 0.1, 0.2, 0.1)
 
       body.add(shoulder)
       return { shoulder, elbow }
@@ -422,8 +450,8 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     group.add(bang)
 
     const hitbox = new THREE.Mesh(unitBox, hitMaterial)
-    hitbox.scale.set(0.9, 1.7, 0.85)
-    hitbox.position.set(0, 0.9, -0.05)
+    hitbox.scale.set(2, 2.2, 0.9)
+    hitbox.position.set(0, 1, -0.05)
     group.add(hitbox)
 
     const bubbleCanvas = document.createElement('canvas')
@@ -686,6 +714,8 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
             if (state.status !== view.status) {
               state.status = view.status
               applyStatus(state)
+              // Offline agents are skipped by the animation loop, so reset their pose here.
+              poseAgent(state, performance.now() / 1000, reducedMotion)
             }
           }
 
@@ -727,6 +757,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
           return
         }
         if (!(object instanceof THREE.Mesh)) return
+        if (object instanceof THREE.InstancedMesh) object.dispose()
         object.geometry.dispose()
         const material = object.material
         if (Array.isArray(material)) {
