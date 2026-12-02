@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import BottomNav from './components/BottomNav.svelte'
+  import Activity from './pages/Activity.svelte'
+  import Agents from './pages/Agents.svelte'
   import { SnapshotPoll } from './lib/poll.svelte.ts'
   import { PAGES, hashFor, pageFromHash, type Page } from './lib/routes.ts'
   import { formatJakarta } from '../lib/time.ts'
@@ -79,6 +81,10 @@
   <main>
     {#if poll.status === 'loading' && !poll.data}
       <p class="loading">Memuat data…</p>
+    {:else if poll.data && page === 'agen'}
+      <Agents snapshot={poll.data} />
+    {:else if poll.data && page === 'aktivitas'}
+      <Activity snapshot={poll.data} />
     {:else}
       <p class="placeholder">Halaman segera hadir</p>
     {/if}
