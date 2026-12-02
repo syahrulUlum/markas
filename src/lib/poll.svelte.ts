@@ -27,7 +27,7 @@ export class SnapshotPoll {
     if (this.#started) return
     this.#started = true
     document.addEventListener('visibilitychange', this.#onVisibility)
-    this.#resume()
+    if (document.visibilityState !== 'hidden') this.#resume()
   }
 
   dispose(): void {
