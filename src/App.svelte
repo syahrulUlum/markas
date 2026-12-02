@@ -3,6 +3,7 @@
   import BottomNav from './components/BottomNav.svelte'
   import Activity from './pages/Activity.svelte'
   import Agents from './pages/Agents.svelte'
+  import Tasks from './pages/Tasks.svelte'
   import { SnapshotPoll } from './lib/poll.svelte.ts'
   import { PAGES, hashFor, pageFromHash, type Page } from './lib/routes.ts'
   import { formatJakarta } from '../lib/time.ts'
@@ -85,6 +86,8 @@
       <Agents snapshot={poll.data} />
     {:else if poll.data && page === 'aktivitas'}
       <Activity snapshot={poll.data} />
+    {:else if poll.data && page === 'tugas'}
+      <Tasks snapshot={poll.data} />
     {:else}
       <p class="placeholder">Halaman segera hadir</p>
     {/if}

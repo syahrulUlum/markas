@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { agentName, summary } from './tasks.ts'
+import { agentName, dependencyNames, summary, tasksByStatus } from './tasks.ts'
 import type { Agent, Task } from '../../lib/types.ts'
 
 const agent = { id: 'a1', name: 'raka', status: 'working', online: true } as Agent
@@ -15,4 +15,15 @@ test('summary counts active, open, and blocked', () => {
     { id: 't1', status: 'todo' }, { id: 't2', status: 'done' }, { id: 't3', status: 'blocked' },
   ] as Task[]
   expect(summary(agents, tasks)).toEqual({ active: 1, open: 2, blocked: 1 })
+})
+
+test('tasksByStatus and dependencyNames resolve task titles', () => {
+  const tasks = [
+    { id: 'abcdef1234', title: 'Riset', status: 'todo', dependsOn: [] },
+    { id: 'abcdef5678', title: 'Kirim', status: 'todo', dependsOn: ['abcdef1234'] },
+    { id: 'missing9876', title: 'Lapor', status: 'done', dependsOn: ['zzzzzz9999'] },
+  ] as Task[]
+  expect(tasksByStatus(tasks, 'todo')).toHaveLength(2)
+  expect(dependencyNames(tasks[1], tasks)).toEqual(['Riset'])
+  expect(dependencyNames(tasks[2], tasks)).toEqual(['zzzzzz9999'])
 })
