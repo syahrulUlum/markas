@@ -46,7 +46,7 @@ export async function recordEvent(db: Db, input: RecordEventInput): Promise<Acti
 
 export async function listEvents(db: Db, limit = 50): Promise<ActivityEvent[]> {
   const result = await db.execute({
-    sql: 'SELECT * FROM events ORDER BY id DESC LIMIT ?',
+    sql: 'SELECT * FROM events ORDER BY created_at DESC, id DESC LIMIT ?',
     args: [limit],
   })
   return result.rows.map(toEvent)

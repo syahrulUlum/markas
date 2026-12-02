@@ -74,7 +74,7 @@
     <span class="connection" data-status={poll.status}>{statusLabel}</span>
   </header>
 
-  {#if poll.status === 'error'}
+  {#if poll.status === 'error' && poll.data}
     <div class="banner" role="alert">
       <span>{poll.error ?? 'Gagal memuat data'}</span>
       <button type="button" onclick={() => void poll.refresh()}>Coba lagi</button>
@@ -84,6 +84,11 @@
   <main>
     {#if poll.status === 'loading' && !poll.data}
       <p class="loading">Memuat data…</p>
+    {:else if poll.status === 'error' && !poll.data}
+      <div class="banner" role="alert">
+        <span>{poll.error ?? 'Gagal memuat data'}</span>
+        <button type="button" onclick={() => void poll.refresh()}>Coba lagi</button>
+      </div>
     {:else if poll.data && page === 'agen'}
       <Agents snapshot={poll.data} />
     {:else if poll.data && page === 'aktivitas'}
@@ -94,8 +99,6 @@
       <Calendar snapshot={poll.data} />
     {:else if poll.data && page === 'kantor'}
       <Office snapshot={poll.data} />
-    {:else}
-      <p class="placeholder">Halaman segera hadir</p>
     {/if}
   </main>
 

@@ -107,8 +107,7 @@ main {
   padding: 16px 16px calc(64px + env(safe-area-inset-bottom));
 }
 
-.loading,
-.placeholder {
+.loading {
   margin: 8px 0;
   color: var(--muted);
 }
@@ -124,6 +123,10 @@ main {
   border: 1px solid var(--orange);
   border-radius: 10px;
   font-size: 0.85rem;
+}
+
+main > .banner {
+  margin: 8px 0 0;
 }
 
 .banner button {

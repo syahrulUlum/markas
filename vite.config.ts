@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 
+const apiPort = process.env.PORT ?? '3001'
+
 export default defineConfig({
   plugins: [svelte()],
   // The lazy scene imports three plus its addons; dedupe keeps one Three.js instance in dev.
@@ -19,7 +21,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:3001',
+      '/api': `http://127.0.0.1:${apiPort}`,
     },
   },
 })

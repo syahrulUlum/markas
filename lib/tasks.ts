@@ -124,17 +124,17 @@ export async function assignTask(
   return getTask(db, task.id)
 }
 
+async function agentNameById(db: Db, agentId: string): Promise<string> {
+  const holder = await db.execute({ sql: 'SELECT name FROM agents WHERE id = ?', args: [agentId] })
+  return holder.rows[0] ? String(holder.rows[0].name) : agentId
+}
+
 export async function claimTask(db: Db, taskRef: string, agentName: string): Promise<ClaimResult> {
   const task = await resolveTask(db, taskRef)
   const agent = await getAgentByName(db, agentName)
 
   if (task.assignee !== null && task.assignee !== agent.id) {
-    const holder = await db.execute({
-      sql: 'SELECT name FROM agents WHERE id = ?',
-      args: [task.assignee],
-    })
-    const name = holder.rows[0] ? String(holder.rows[0].name) : task.assignee
-    throw new Error(`Task already held by ${name}`)
+    throw new Error(`Task already held by ${await agentNameById(db, task.assignee)}`)
   }
 
   const open = await db.execute({
@@ -146,10 +146,18 @@ export async function claimTask(db: Db, taskRef: string, agentName: string): Pro
   })
   const warnings = open.rows.map((row) => `Menunggu ${String(row.depends_on)}`)
 
-  await db.execute({
-    sql: `UPDATE tasks SET assignee = ?, status = 'doing', updated_at = ? WHERE id = ?`,
-    args: [agent.id, new Date().toISOString(), task.id],
+  // Conditional update makes the claim atomic against a concurrent claim from another process.
+  const result = await db.execute({
+    sql: `UPDATE tasks SET assignee = ?, status = 'doing', updated_at = ?
+          WHERE id = ? AND (assignee IS NULL OR assignee = ?)`,
+    args: [agent.id, new Date().toISOString(), task.id, agent.id],
   })
+  if (result.rowsAffected === 0) {
+    const current = await db.execute({ sql: 'SELECT assignee FROM tasks WHERE id = ?', args: [task.id] })
+    const holderId = current.rows[0]?.assignee
+    const name = holderId == null ? 'another agent' : await agentNameById(db, String(holderId))
+    throw new Error(`Task already held by ${name}`)
+  }
   await setAgentStatus(db, agent.name, 'working', task.id)
   await recordEvent(db, {
     type: 'claim',
@@ -188,6 +196,7 @@ export async function listTasks(db: Db, filter: TaskFilter = {}): Promise<Task[]
     const agent = await getAgentByName(db, filter.agent)
     clauses.push('assignee = ?')
     args.push(agent.id)
+    await touchAgent(db, agent.name)
   }
   if (filter.status !== undefined) {
     clauses.push('status = ?')

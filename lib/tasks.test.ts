@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test'
-import { registerAgent } from './agents.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { listAgents, registerAgent } from './agents.ts'
+import { createDb, migrate } from './db.ts'
 import { addDependency, addTask, assignTask, claimTask, getTask, listTasks, setTaskStatus } from './tasks.ts'
 import { addNote, listEvents } from './events.ts'
 import { withTestDb } from './test-db.ts'
@@ -38,6 +42,48 @@ test('claim refuses a task held by someone else and self-dependency fails', asyn
   })
 })
 
+test('concurrent claims from two clients: exactly one wins', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ruang-claim-'))
+  const url = `file:${join(dir, 'test.db').replaceAll('\\', '/')}`
+  const first = createDb(url)
+  const second = createDb(url)
+  try {
+    await migrate(first)
+    await registerAgent(first, { name: 'raka' })
+    await registerAgent(first, { name: 'sekar' })
+    const task = await addTask(first, { title: 'Riset' })
+
+    const results = await Promise.allSettled([
+      claimTask(first, task.id, 'raka'),
+      claimTask(second, task.id, 'sekar'),
+    ])
+
+    const fulfilled = results.filter((result) => result.status === 'fulfilled')
+    const rejected = results.filter((result) => result.status === 'rejected')
+    expect(fulfilled).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    if (rejected[0].status === 'rejected') {
+      expect(String(rejected[0].reason)).toContain('Task already held by')
+    }
+    const claimed = await getTask(first, task.id)
+    expect(claimed.status).toBe('doing')
+    expect(claimed.assignee).not.toBeNull()
+  } finally {
+    first.close()
+    second.close()
+    for (let attempt = 0; ; attempt++) {
+      try {
+        rmSync(dir, { recursive: true, force: true })
+        break
+      } catch (error) {
+        if (attempt === 169) throw error
+        Bun.gc(true)
+        await Bun.sleep(25)
+      }
+    }
+  }
+})
+
 test('explicit blocked and done statuses are recorded', async () => {
   await withTestDb(async (db) => {
     const task = await addTask(db, { title: 'Riset' })
@@ -57,6 +103,16 @@ test('listTasks filters by agent and status and includes dependencies', async ()
     await addDependency(db, a.id, (await addTask(db, { title: 'D' })).id)
     expect((await listTasks(db, { agent: 'raka' })).map((t) => t.title)).toEqual(['A'])
     expect((await listTasks(db, { status: 'todo' }))).toHaveLength(4)
+  })
+})
+
+test('listTasks with an agent filter refreshes that agent heartbeat', async () => {
+  await withTestDb(async (db) => {
+    await registerAgent(db, { name: 'raka' })
+    await db.execute("UPDATE agents SET last_seen_at = '2026-01-01T00:00:00.000Z' WHERE name = 'raka'")
+    await listTasks(db, { agent: 'raka' })
+    const [agent] = await listAgents(db)
+    expect(agent.lastSeenAt).not.toBe('2026-01-01T00:00:00.000Z')
   })
 })
 

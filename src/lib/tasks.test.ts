@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { agentName, dependencyNames, summary, tasksByStatus } from './tasks.ts'
+import { agentName, dependencyNames, openDependencyNames, summary, tasksByStatus } from './tasks.ts'
 import type { Agent, Task } from '../../lib/types.ts'
 
 const agent = { id: 'a1', name: 'raka', status: 'working', online: true } as Agent
@@ -26,4 +26,19 @@ test('tasksByStatus and dependencyNames resolve task titles', () => {
   expect(tasksByStatus(tasks, 'todo')).toHaveLength(2)
   expect(dependencyNames(tasks[1], tasks)).toEqual(['Riset'])
   expect(dependencyNames(tasks[2], tasks)).toEqual(['zzzzzz9999'])
+})
+
+test('openDependencyNames hides completed dependencies', () => {
+  const tasks = [
+    { id: 'done000001', title: 'Riset', status: 'done', dependsOn: [] },
+    { id: 'open000001', title: 'Kirim', status: 'doing', dependsOn: [] },
+    {
+      id: 'task000001',
+      title: 'Lapor',
+      status: 'todo',
+      dependsOn: ['done000001', 'open000001', 'missing999extra'],
+    },
+  ] as Task[]
+  expect(openDependencyNames(tasks[2], tasks)).toEqual(['Kirim', 'missing999'])
+  expect(dependencyNames(tasks[2], tasks)).toEqual(['Riset', 'Kirim', 'missing999'])
 })

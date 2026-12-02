@@ -21,3 +21,18 @@ test('addNote requires a message and listEvents honors a limit', async () => {
     await expect(addNote(db, '   ')).rejects.toThrow('Note message is required')
   })
 })
+
+test('listEvents orders by created_at then id across imported IDs', async () => {
+  await withTestDb(async (db) => {
+    await db.execute(
+      "INSERT INTO events (id, type, message, created_at) VALUES (5, 'note', 'lama', '2026-12-01T00:00:00.000Z')",
+    )
+    await db.execute(
+      "INSERT INTO events (id, type, message, created_at) VALUES (99, 'note', 'baru', '2026-12-02T00:00:00.000Z')",
+    )
+    await db.execute(
+      "INSERT INTO events (id, type, message, created_at) VALUES (7, 'note', 'baru juga', '2026-12-02T00:00:00.000Z')",
+    )
+    expect((await listEvents(db)).map((e) => e.message)).toEqual(['baru', 'baru juga', 'lama'])
+  })
+})

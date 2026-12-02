@@ -86,6 +86,12 @@ test('round-trips dependencies, calendar events, and activity events', async () 
     const note = await recordEvent(source, { type: 'note', message: 'Catatan', taskId: second.id })
     const backup = await exportAll(source)
 
+    expect(backup.agents).toHaveLength(1)
+    expect(backup.tasks).toHaveLength(2)
+    expect(backup.task_dependencies).toHaveLength(1)
+    expect(backup.calendar_events).toHaveLength(1)
+    expect(backup.events.some((event) => event.id === note.id)).toBe(true)
+
     await withTestDb(async (target) => {
       await importAll(target, backup)
       await importAll(target, backup)

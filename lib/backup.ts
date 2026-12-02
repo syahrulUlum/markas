@@ -75,6 +75,11 @@ const TABLES: TableSpec[] = [
 ]
 
 export async function exportAll(db: Db): Promise<Backup> {
+  // One read transaction keeps the five tables a consistent snapshot.
+  const results = await db.batch(
+    TABLES.map(({ table, columns }) => `SELECT ${columns.join(', ')} FROM ${table}`),
+    'read',
+  )
   const backup: Backup = {
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -85,8 +90,8 @@ export async function exportAll(db: Db): Promise<Backup> {
     events: [],
   }
 
-  for (const { table, columns } of TABLES) {
-    const result = await db.execute(`SELECT ${columns.join(', ')} FROM ${table}`)
+  for (const [index, { table }] of TABLES.entries()) {
+    const result = results[index]
     backup[table] = result.rows.map((row) =>
       Object.fromEntries(result.columns.map((column) => [column, row[column]])),
     )

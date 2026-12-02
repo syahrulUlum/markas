@@ -4,7 +4,7 @@
   import Badge from '../components/Badge.svelte'
   import BottomSheet from '../components/BottomSheet.svelte'
   import { statusLabel } from '../lib/format.ts'
-  import { agentName, dependencyNames, tasksByStatus } from '../lib/tasks.ts'
+  import { agentName, dependencyNames, openDependencyNames, tasksByStatus } from '../lib/tasks.ts'
 
   interface Props {
     snapshot: Snapshot
@@ -42,6 +42,7 @@
 </script>
 
 {#snippet taskCard(task: Task)}
+  {@const waiting = openDependencyNames(task, snapshot.tasks)}
   <li>
     <button
       type="button"
@@ -60,9 +61,9 @@
           <span class="priority">P{task.priority}</span>
         {/if}
       </span>
-      {#if task.dependsOn.length > 0}
+      {#if waiting.length > 0}
         <span class="deps">
-          {#each dependencyNames(task, snapshot.tasks) as name}
+          {#each waiting as name}
             <Badge label={`Menunggu ${name}`} tone="warn" />
           {/each}
         </span>

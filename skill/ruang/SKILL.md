@@ -49,7 +49,7 @@ Task status values: `todo`, `doing`, `review`, `done`, `blocked`. Agent status v
 
 1. `bun run ruang task list --status todo --json` — see unassigned and open work.
 2. Choose work by agent role and current load from `bun run ruang agent list --json`.
-3. `bun run ruang task assign <task> <agent>` — assign explicitly; do not claim work meant for workers.
+3. `bun run ruang task assign <task> <agent> --by bos` — assign explicitly; do not claim work meant for workers.
 4. `bun run ruang task dep <task> <depends-on>` — encode ordering between tasks.
 5. `bun run ruang note "<decision>" --agent <name>` — record why work was assigned or ordered.
 6. Use `bun run ruang task status <task> blocked` only for a real blocker; state the reason in a note.
@@ -58,7 +58,8 @@ Task status values: `todo`, `doing`, `review`, `done`, `blocked`. Agent status v
 Minimal orchestrator example:
 
 ```bash
-bun run ruang task add "Cari tender" --assignee raka --due "2026-12-05 17:00"
+bun run ruang task add "Cari tender" --due "2026-12-05 17:00"
+bun run ruang task assign <tender-id> raka --by bos
 bun run ruang task add "Review proposal" --assignee bos
 bun run ruang task dep <review-id> <tender-id>
 bun run ruang note "Review menunggu hasil tender" --agent bos

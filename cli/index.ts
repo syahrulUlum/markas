@@ -13,8 +13,10 @@ import { addNote } from '../lib/events.ts'
 import { exportAll, importAll, type Backup } from '../lib/backup.ts'
 import type { AgentStatus, Room, TaskStatus } from '../lib/types.ts'
 import { intFlag, parseArgs, stringFlag, type Flags } from './parse.ts'
+import { humanTime } from './format.ts'
 
 const ROOMS: Room[] = ['bizdev', 'keuangan', 'studio']
+const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done', 'blocked']
 
 const USAGE = `Ruang CLI
 
@@ -178,8 +180,14 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
   }
 
   if (sub === 'list') {
-    const status = stringFlag(flags, 'status') as TaskStatus | undefined
-    const tasks = await listTasks(db, { agent: stringFlag(flags, 'agent'), status })
+    const statusFlag = stringFlag(flags, 'status')
+    if (statusFlag !== undefined && !TASK_STATUSES.includes(statusFlag as TaskStatus)) {
+      throw new Error(`Status tugas tidak dikenal: ${statusFlag}`)
+    }
+    const tasks = await listTasks(db, {
+      agent: stringFlag(flags, 'agent'),
+      status: statusFlag as TaskStatus | undefined,
+    })
     printList(
       tasks,
       flags,
@@ -190,7 +198,7 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
         priority: task.priority,
         title: task.title,
         assignee: task.assignee,
-        dueAt: task.dueAt,
+        dueAt: humanTime(task.dueAt),
       }),
     )
     return
@@ -229,8 +237,8 @@ async function calCommand(db: Db, sub: string | undefined, rest: string[], flags
       ['id', 'startAt', 'endAt', 'title', 'kind', 'agentId', 'taskId'],
       (event) => ({
         id: event.id,
-        startAt: event.startAt,
-        endAt: event.endAt,
+        startAt: humanTime(event.startAt),
+        endAt: humanTime(event.endAt),
         title: event.title,
         kind: event.kind,
         agentId: event.agentId,

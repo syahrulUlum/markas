@@ -41,7 +41,7 @@ Then create the schema:
 bun run ruang init
 ```
 
-Development (Vite on 5173, API on 3001, Vite proxies `/api`):
+Development (Vite on 5173; the API runs on `PORT` from `.env`, default 3001; Vite proxies `/api` to that port):
 
 ```bash
 bun run dev
@@ -66,12 +66,8 @@ TURSO_DATABASE_URL=file:.data/dev.db
 ```
 
 Remove the `TURSO_AUTH_TOKEN` line. Create the parent directory first — the SQLite driver does not
-create it:
-
-```bash
-mkdir -p .data   # macOS/Linux
-mkdir .data      # Windows (cmd/PowerShell)
-```
+create it: run `mkdir -p .data` on macOS/Linux, or `mkdir .data` on Windows (cmd and PowerShell do not
+treat `#` as a comment, so keep the command on its own line).
 
 `.data/` and `.env` are git-ignored.
 
@@ -128,7 +124,8 @@ Orchestrator — register the team, queue work, and link dependencies:
 ```bash
 bun run ruang agent register --name bos --role "koordinasi" --orchestrator --room bizdev
 bun run ruang agent register --name raka --role "cari tender" --room bizdev
-bun run ruang task add "Kumpulkan daftar tender" --assignee raka --due "2026-12-05 17:00"
+bun run ruang task add "Kumpulkan daftar tender" --due "2026-12-05 17:00"
+bun run ruang task assign <tender-id> raka --by bos
 bun run ruang task add "Review proposal tender" --assignee bos
 bun run ruang task dep <review-id> <tender-id>
 bun run ruang note "Tender queue siap" --agent bos
@@ -160,12 +157,6 @@ bun run ruang import backup.json
 `import` upserts by ID, so it is safe to run against an existing database. Turso's free tier includes
 one-day point-in-time restore, so export periodically to a location outside the VM. Credentials are not
 included in the backup. Do not commit backups.
-
-On Windows PowerShell 5.1, `>` may write UTF-16 that `import` cannot read. Use `cmd`, bash, or:
-
-```powershell
-bun run ruang export | Out-File -Encoding utf8 backup.json
-```
 
 ## Muse deployment
 
