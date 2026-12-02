@@ -60,8 +60,16 @@
     color: var(--muted);
   }
 
+  .day {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 3px 10px rgb(43 33 24 / 4%);
+  }
+
   .day + .day {
-    margin-top: 20px;
+    margin-top: 10px;
   }
 
   .day h2 {

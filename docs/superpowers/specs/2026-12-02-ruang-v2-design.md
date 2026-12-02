@@ -240,7 +240,7 @@ Aturan payload:
 
 ### Halaman
 
-1. **Kantor** (default, 3D lazy) — isometrik hangat. Mobile: satu ruangan per layar dengan tab ruangan (Bizdev/Keuangan/Studio), kamera ortografis portrait; desktop: ketiga ruangan sekaligus. Meja per agen, animasi status (mengetik, membaca laporan, ngopi saat idle), gelembung judul task, `!` untuk blocked. HUD ringkas: agen aktif, task terbuka, task blocked. Tap agen → bottom sheet.
+1. **Kantor** (default, 3D lazy) — kantor isometrik hangat yang terhubung: lantai kayu, tiga ruangan dengan karpet warna, dinding setengah tinggi, jendela, lampu gantung, lounge, coffee bar, tanaman/pohon, dan Mission Board. Label agen berupa pill HTML besar (nama + status/task, `!` untuk blocked). Mobile: satu ruangan per layar dengan tab ruangan (Bizdev/Keuangan/Studio), kamera ortografis portrait; desktop: ketiga ruangan sekaligus. Meja per agen, animasi status (mengetik, membaca laporan, ngopi saat idle). HUD ringkas: agen aktif, task terbuka, task blocked. Tap agen → bottom sheet.
 2. **Agen** — kartu satu kolom (nama, role, harness, status, task sekarang, badge orchestrator); desktop menjadi grid.
 3. **Tugas** — mobile: chip filter status + daftar kartu; desktop: kanban 5 kolom (todo/doing/review/blocked/done). Badge "menunggu <id>", prioritas, tenggat; tap kartu → bottom sheet.
 4. **Kalender** — mobile: agenda per hari; desktop: grid minggu (Sen–Min, Asia/Jakarta). Event kalender dan tenggat task dibedakan.
@@ -251,7 +251,7 @@ Aturan payload:
 - Header: nama kantor (kiri) dan waktu WIB; nav 5 halaman hanya di desktop. Mobile memakai bottom nav.
 - Palet hangat: krem `#e9d9c4`, oranye `#e4572e`, mustard `#f2b134`, biru `#3a86ff`, hijau `#2a9d8f`, pink `#ff5d8f`.
 - Label UI berbahasa Indonesia singkat (Kantor, Tugas, Kalender, Agen, Aktivitas), mengikuti referensi.
-- Font system stack (tanpa Google Fonts; lebih ringan).
+- Font: Plus Jakarta Sans dari Google Fonts (satu request, `display=swap`) dengan fallback system stack; dipakai agar tampilan mendekati referensi.
 - Tanpa ikon pack; SVG inline.
 - `prefers-reduced-motion`: matikan animasi idle.
 
@@ -277,7 +277,7 @@ Aturan payload:
 - Mobile: DPR dibatasi 1.5, antialias mati, tanpa shadow, material flat, geometri dibagi antar-agen; target 30 fps.
 - Render dan polling berhenti saat tab tidak terlihat (`document.visibilityState`), lanjut saat terlihat.
 - WebGL tidak tersedia → fallback daftar meja 2D, bukan layar kosong.
-- Tanpa state library, UI kit, ikon pack, atau font eksternal.
+- Tanpa state library, UI kit, atau ikon pack; font eksternal dibatasi satu request Plus Jakarta Sans.
 
 
 ## 12. Muse dan portabilitas

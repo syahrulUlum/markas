@@ -10,9 +10,14 @@
   --surface: #fffaf3;
   --line: #d8c4a8;
   --danger-bg: #fff1ec;
+  --navy: #211f33;
+  --navy-2: #2c2942;
+  --on-navy: #f7f0e5;
+  --muted-on-navy: #b9b0ca;
+  --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -45,7 +50,7 @@ button {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--amber);
   outline-offset: 2px;
 }
 
@@ -60,11 +65,34 @@ a:focus-visible {
   align-items: center;
   gap: 12px;
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  background: var(--cream);
-  border-bottom: 1px solid var(--line);
+  background: var(--navy);
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+  color: var(--on-navy);
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--orange);
+  box-shadow: 0 5px 14px rgb(228 87 46 / 28%);
+  color: #fffaf3;
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.brand-copy {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -72,29 +100,42 @@ a:focus-visible {
 }
 
 .brand strong {
-  font-size: 1.05rem;
-  letter-spacing: 0.01em;
+  color: #fffaf3;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
 }
 
 .clock {
-  font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--muted-on-navy);
+  font-size: 0.68rem;
   white-space: nowrap;
 }
 
 .connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
-  font-size: 0.75rem;
+  color: var(--muted-on-navy);
+  font-size: 0.68rem;
   white-space: nowrap;
-  color: var(--muted);
+}
+
+.connection-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 6%);
 }
 
 .connection[data-status='ready'] {
-  color: var(--teal);
+  color: #86d6c2;
 }
 
 .connection[data-status='error'] {
-  color: var(--orange);
+  color: #ff9f84;
 }
 
 .topnav {
@@ -105,6 +146,48 @@ main {
   flex: 1;
   width: 100%;
   padding: 16px 16px calc(64px + env(safe-area-inset-bottom));
+}
+
+main.office-main {
+  height: calc(100dvh - 60px - 56px - env(safe-area-inset-bottom));
+  padding: 0;
+  overflow: hidden;
+}
+
+.page-head {
+  margin: 2px 0 18px;
+}
+
+.page-eyebrow {
+  margin: 0 0 4px;
+  color: var(--orange);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.page-head h1 {
+  margin: 0;
+  font-size: 1.55rem;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.page-sub {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+@media (min-width: 768px) {
+  .page-head {
+    margin-bottom: 22px;
+  }
+
+  .page-head h1 {
+    font-size: 1.9rem;
+  }
 }
 
 .loading {
@@ -147,8 +230,8 @@ main > .banner {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   padding-bottom: env(safe-area-inset-bottom);
-  background: var(--surface);
-  border-top: 1px solid var(--line);
+  background: var(--navy);
+  border-top: 1px solid rgb(255 255 255 / 8%);
 }
 
 .tab {
@@ -161,8 +244,8 @@ main > .banner {
   padding: 6px 2px;
   border: 0;
   background: none;
-  color: var(--muted);
-  font-size: 0.68rem;
+  color: #9d94b1;
+  font-size: 0.64rem;
   line-height: 1;
   touch-action: manipulation;
   cursor: pointer;
@@ -174,8 +257,8 @@ main > .banner {
 }
 
 .tab.active {
-  color: var(--orange);
-  font-weight: 600;
+  color: #ff9f84;
+  font-weight: 700;
 }
 
 @media (min-width: 768px) {
@@ -190,24 +273,33 @@ main > .banner {
   }
 
   .navlink {
-    min-height: 44px;
+    min-height: 40px;
     padding: 0 14px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 999px;
     background: none;
-    color: var(--muted);
+    color: var(--muted-on-navy);
     cursor: pointer;
     transition: color 0.15s ease, background-color 0.15s ease;
   }
 
+  .navlink:hover {
+    color: #fffaf3;
+  }
+
   .navlink.active {
-    color: var(--orange);
-    background: rgb(228 87 46 / 10%);
-    font-weight: 600;
+    color: #fffaf3;
+    background: rgb(228 87 46 / 90%);
+    font-weight: 700;
   }
 
   main {
     padding: 24px 24px 32px;
+  }
+
+  main.office-main {
+    height: calc(100dvh - 65px);
+    padding: 0;
   }
 
   .bottomnav {

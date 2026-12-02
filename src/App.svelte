@@ -18,6 +18,14 @@
     aktivitas: 'Aktivitas',
   }
 
+  const eyebrows: Record<Page, string> = {
+    kantor: 'Kantor',
+    tugas: 'Papan kerja',
+    kalender: 'Jadwal',
+    agen: 'Tim',
+    aktivitas: 'Log',
+  }
+
   let page = $state<Page>(pageFromHash(location.hash))
   let now = $state(new Date().toISOString())
   const poll = new SnapshotPoll()
@@ -25,6 +33,27 @@
   const statusLabel = $derived(
     poll.status === 'loading' ? 'Menghubungkan…' : poll.status === 'ready' ? 'Terhubung' : 'Gagal',
   )
+
+  const intro = $derived.by(() => {
+    if (!poll.data || page === 'kantor') return null
+    const open = poll.data.tasks.filter((task) => task.status !== 'done').length
+    const done = poll.data.tasks.filter((task) => task.status === 'done').length
+    const active = poll.data.agents.filter(
+      (agent) => agent.online && agent.status === 'working',
+    ).length
+    switch (page) {
+      case 'tugas':
+        return { title: 'Tugas', sub: `${open} terbuka · ${done} selesai` }
+      case 'kalender':
+        return { title: 'Kalender', sub: 'Agenda dan tenggat tujuh hari ke depan' }
+      case 'agen':
+        return { title: 'Agen', sub: `${poll.data.agents.length} agen · ${active} aktif` }
+      case 'aktivitas':
+        return { title: 'Aktivitas', sub: 'Catatan terbaru dari kantor' }
+      default:
+        return null
+    }
+  })
 
   onMount(() => {
     const onHashChange = () => {
@@ -50,11 +79,14 @@
   }
 </script>
 
-<div class="shell">
+<div class="shell" class:office-mode={page === 'kantor'}>
   <header class="topbar">
     <div class="brand">
-      <strong>Kantor AI</strong>
-      <span class="clock">{formatJakarta(now)} WIB</span>
+      <span class="brand-mark" aria-hidden="true">R</span>
+      <span class="brand-copy">
+        <strong>Kantor AI</strong>
+        <span class="clock">{formatJakarta(now)} WIB</span>
+      </span>
     </div>
 
     <nav class="topnav" aria-label="Navigasi utama">
@@ -71,7 +103,10 @@
       {/each}
     </nav>
 
-    <span class="connection" data-status={poll.status}>{statusLabel}</span>
+    <span class="connection" data-status={poll.status}>
+      <span class="connection-dot" aria-hidden="true"></span>
+      {statusLabel}
+    </span>
   </header>
 
   {#if poll.status === 'error' && poll.data}
@@ -81,7 +116,15 @@
     </div>
   {/if}
 
-  <main>
+  <main class:office-main={page === 'kantor'}>
+    {#if intro}
+      <header class="page-head">
+        <p class="page-eyebrow">{eyebrows[page]}</p>
+        <h1>{intro.title}</h1>
+        <p class="page-sub">{intro.sub}</p>
+      </header>
+    {/if}
+
     {#if poll.status === 'loading' && !poll.data}
       <p class="loading">Memuat data…</p>
     {:else if poll.status === 'error' && !poll.data}

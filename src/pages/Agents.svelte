@@ -50,7 +50,7 @@
           <span class="role">{agent.role}</span>
           <span class="task">{currentTask(agent)?.title ?? 'Tanpa tugas'}</span>
           <span class="meta">
-            <span class="harness">{agent.harness}</span>
+            <span class="harness">{agent.harness === 'unknown' ? 'Lokal' : agent.harness}</span>
             <span class="status">{statusLabel(displayStatus(agent))}</span>
           </span>
           <span class="seen">Terakhir dilihat {lastSeen(agent)}</span>
@@ -73,7 +73,7 @@
       </div>
       <div class="row">
         <dt>Harness</dt>
-        <dd>{selected.harness}</dd>
+        <dd>{selected.harness === 'unknown' ? 'Lokal' : selected.harness}</dd>
       </div>
       <div class="row">
         <dt>Tugas</dt>

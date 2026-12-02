@@ -100,8 +100,17 @@
     color: var(--muted);
   }
 
-  .agenda .day + .day {
-    margin-top: 20px;
+  .agenda {
+    display: grid;
+    gap: 10px;
+  }
+
+  .agenda .day {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 3px 10px rgb(43 33 24 / 4%);
   }
 
   .day h2,

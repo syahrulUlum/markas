@@ -1,3 +1,6 @@
+const port = Number(process.env.PORT) || 3001
+const health = `http://127.0.0.1:${port}/api/health`
+
 const commands = [
   ['bun', '--watch', 'server/index.ts'],
   ['bunx', 'vite'],
@@ -21,10 +24,33 @@ async function shutdown(code: number): Promise<void> {
   process.exit(code)
 }
 
+async function apiReady(): Promise<boolean> {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    if (stopping) return false
+    try {
+      if ((await fetch(health)).ok) return true
+    } catch {
+      // Server is still starting.
+    }
+    await Bun.sleep(250)
+  }
+  return false
+}
+
 process.on('SIGINT', () => void shutdown(0))
 process.on('SIGTERM', () => void shutdown(0))
 
-const firstExit = await Promise.race(children.map((child) => child.exited))
-await shutdown(firstExit ?? 0)
+const earlyExit = Promise.race(children.map((child) => child.exited))
+const ready = await Promise.race([apiReady(), earlyExit.then(() => false)])
+
+if (!ready) {
+  console.error(
+    `API belum siap di ${health}. Pastikan .env berisi TURSO_DATABASE_URL (salin dari .env.example), lalu jalankan ulang bun run dev.`,
+  )
+  await shutdown(1)
+}
+
+await shutdown((await earlyExit) ?? 0)
 
 export {}

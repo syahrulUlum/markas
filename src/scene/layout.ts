@@ -19,17 +19,17 @@ export interface DeskView {
   room: Room
 }
 
-export const ROOM_DEPTH = 10
+export const ROOM_DEPTH = 8
 
-// Rooms sit side by side along x, with a two-unit walkway between them.
+// Three rooms share one continuous floor: bizdev | keuangan | studio.
 export const ROOMS: RoomConfig[] = [
-  { id: 'bizdev', label: 'Bizdev', x: -12, width: 10, floor: '#d9b98c', rug: '#e4572e' },
-  { id: 'keuangan', label: 'Keuangan', x: 0, width: 10, floor: '#d6b088', rug: '#f2b134' },
-  { id: 'studio', label: 'Studio', x: 12, width: 10, floor: '#ddc4a1', rug: '#2a9d8f' },
+  { id: 'bizdev', label: 'Bizdev', x: -8, width: 8, floor: '#ead7b7', rug: '#e4572e' },
+  { id: 'keuangan', label: 'Keuangan', x: 0, width: 8, floor: '#eddabb', rug: '#f2b134' },
+  { id: 'studio', label: 'Studio', x: 8, width: 8, floor: '#e5d3b8', rug: '#2a9d8f' },
 ]
 
-const COLUMN_OFFSETS = [-3.6, -1.2, 1.2, 3.6]
-const ROW_OFFSETS = [-3, 0, 3]
+const COLUMN_OFFSETS = [-2.7, -0.9, 0.9, 2.7]
+const ROW_OFFSETS = [-2.2, 0, 2.2]
 export const SEATS_PER_ROOM = COLUMN_OFFSETS.length * ROW_OFFSETS.length
 const TITLE_LIMIT = 40
 
