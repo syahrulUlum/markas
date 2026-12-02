@@ -4,6 +4,7 @@
   import Activity from './pages/Activity.svelte'
   import Agents from './pages/Agents.svelte'
   import Calendar from './pages/Calendar.svelte'
+  import Office from './pages/Office.svelte'
   import Tasks from './pages/Tasks.svelte'
   import { SnapshotPoll } from './lib/poll.svelte.ts'
   import { PAGES, hashFor, pageFromHash, type Page } from './lib/routes.ts'
@@ -91,6 +92,8 @@
       <Tasks snapshot={poll.data} />
     {:else if poll.data && page === 'kalender'}
       <Calendar snapshot={poll.data} />
+    {:else if poll.data && page === 'kantor'}
+      <Office snapshot={poll.data} />
     {:else}
       <p class="placeholder">Halaman segera hadir</p>
     {/if}
