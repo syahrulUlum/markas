@@ -1,0 +1,60 @@
+import { expect, test } from 'bun:test'
+import { getAgentByName, listAgents, registerAgent, setAgentStatus } from './agents.ts'
+import { withTestDb } from './test-db.ts'
+
+test('register normalizes, is idempotent, and starts idle online', async () => {
+  await withTestDb(async (db) => {
+    const first = await registerAgent(db, { name: 'Raka', role: 'cari tender', room: 'bizdev' })
+    expect(first.name).toBe('raka')
+    expect(first.id).toHaveLength(10)
+    expect(first.status).toBe('idle')
+    expect(first.online).toBe(true)
+    const second = await registerAgent(db, { name: 'raka', role: 'sales' })
+    expect(second.id).toBe(first.id)
+    expect(second.role).toBe('sales')
+    expect(await listAgents(db)).toHaveLength(1)
+  })
+})
+
+test('seats fill per room starting at one', async () => {
+  await withTestDb(async (db) => {
+    const a = await registerAgent(db, { name: 'a', room: 'bizdev' })
+    const b = await registerAgent(db, { name: 'b', room: 'bizdev' })
+    const c = await registerAgent(db, { name: 'c', room: 'studio' })
+    expect([a.seat, b.seat, c.seat]).toEqual([1, 2, 1])
+  })
+})
+
+test('status changes heartbeat, task, and offline state', async () => {
+  await withTestDb(async (db) => {
+    const agent = await registerAgent(db, { name: 'raka' })
+    const working = await setAgentStatus(db, 'raka', 'working')
+    expect(working.status).toBe('working')
+    expect(Date.parse(working.lastSeenAt!)).toBeGreaterThanOrEqual(Date.parse(agent.lastSeenAt!))
+    const idle = await setAgentStatus(db, 'raka', 'idle')
+    expect(idle.currentTaskId).toBeNull()
+    const offline = await setAgentStatus(db, 'raka', 'offline')
+    expect(offline.online).toBe(false)
+    await expect(setAgentStatus(db, 'nobody', 'idle')).rejects.toThrow('Unknown agent: nobody')
+    expect((await getAgentByName(db, 'raka')).name).toBe('raka')
+  })
+})
+
+test('an orchestrator sorts first', async () => {
+  await withTestDb(async (db) => {
+    await registerAgent(db, { name: 'worker' })
+    await registerAgent(db, { name: 'boss', orchestrator: true })
+    expect((await listAgents(db)).map((a) => a.name)).toEqual(['boss', 'worker'])
+  })
+})
+
+test('update keeps unprovided fields and status validates names and task IDs', async () => {
+  await withTestDb(async (db) => {
+    const first = await registerAgent(db, { name: 'raka', room: 'bizdev' })
+    await setAgentStatus(db, 'raka', 'working')
+    const updated = await registerAgent(db, { name: 'raka', role: 'sales' })
+    expect([updated.room, updated.seat, updated.status]).toEqual(['bizdev', first.seat, 'working'])
+    await expect(registerAgent(db, { name: 'bad name!' })).rejects.toThrow('Invalid agent name: bad name!')
+    await expect(setAgentStatus(db, 'raka', 'working', 'nosuchtask')).rejects.toThrow('Unknown task: nosuchtask')
+  })
+})
