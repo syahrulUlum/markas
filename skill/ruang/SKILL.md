@@ -18,7 +18,8 @@ bun run ruang --help
 ```
 
 Read commands accept `--json` for machine-readable output: `agent list`, `task list`, `cal list`.
-Task IDs may be short unique prefixes; agent commands take the agent name.
+Task commands, `note --task`, and `cal add --task` accept unique task-ID prefixes; `agent status --task`
+requires the full task ID. Agent commands otherwise take the agent name.
 
 Useful commands:
 
@@ -29,7 +30,7 @@ bun run ruang task list --agent <name> --json
 bun run ruang task add "<title>" [--desc <text>] [--assignee <name>] [--priority <n>] [--due "YYYY-MM-DD HH:mm"]
 bun run ruang task assign <task> <agent>
 bun run ruang task claim <task> --agent <name>
-bun run ruang task status <task> todo|doing|review|done|blocked
+bun run ruang task status <task> <status>
 bun run ruang task dep <task> <depends-on>
 bun run ruang note "<message>" [--agent <name>] [--task <task>]
 bun run ruang cal add "<title>" --start "YYYY-MM-DD HH:mm" [--end ...] [--agent <name>] [--task <task>]
@@ -38,9 +39,11 @@ bun run ruang cal add "<title>" --start "YYYY-MM-DD HH:mm" [--end ...] [--agent 
 Register once if you are new:
 
 ```bash
-bun run ruang agent register --name <name> --role "<role>" --harness <harness> \
-  --room bizdev|keuangan|studio [--orchestrator]
+bun run ruang agent register --name <name> --role "<role>" --harness <harness> --room bizdev [--orchestrator]
 ```
+
+Task status values: `todo`, `doing`, `review`, `done`, `blocked`. Agent status values: `working`,
+`reviewing`, `idle`, `blocked`, `offline`.
 
 ## Orchestrator loop
 
@@ -82,8 +85,9 @@ bun run ruang agent status raka idle
 
 ## Rules
 
-- Dependencies are advisory. `task claim` prints `Menunggu <id>` warnings when a dependency is not `done`,
-  but only an explicit `task status <task> blocked` blocks work. Do not invent extra blockers.
+- Dependencies are advisory. `task claim` prints `Menunggu <id>` warnings when a dependency is not `done`;
+  an explicit `task status <task> blocked` marks a blocker but does not prevent another agent from claiming
+  the task. Do not invent extra blockers.
 - Presence is a heartbeat: every `agent status` command refreshes it. An agent with no heartbeat for
   10 minutes is shown offline; send `agent status <name> working` when you resume.
 - Ruang has no process control. Never assume a status command starts, stops, or restarts another agent.

@@ -69,7 +69,8 @@ Remove the `TURSO_AUTH_TOKEN` line. Create the parent directory first — the SQ
 create it:
 
 ```bash
-mkdir -p .data
+mkdir -p .data   # macOS/Linux
+mkdir .data      # Windows (cmd/PowerShell)
 ```
 
 `.data/` and `.env` are git-ignored.
@@ -81,13 +82,14 @@ mkdir -p .data
 | `TURSO_DATABASE_URL` | — (required) | Turso/libSQL URL, or `file:.data/dev.db` locally |
 | `TURSO_AUTH_TOKEN` | — | Turso token; omit for a local `file:` database |
 | `PORT` | `3001` | HTTP port for `bun run start` / `dev:server` |
-| `HOST` | `127.0.0.1` | Bind address; set `0.0.0.0` only if the Muse preview proxy requires a non-loopback bind |
+| `HOST` | `127.0.0.1` | Bind address; set `0.0.0.0` for LAN phone access or if the Muse preview proxy needs a non-loopback bind |
 
 Turso credentials are server/CLI-only. They are never bundled into the browser code and must never be committed.
 
 ## CLI
 
-Run from the repo root. Every command reads `.env` automatically via Bun.
+Run from the repo root. Every command reads `.env` automatically via Bun, and every command in the table
+below is a subcommand of `bun run ruang` (for example, `bun run ruang init`).
 
 ```bash
 bun run ruang --help
@@ -98,13 +100,13 @@ bun run ruang --help
 | `ruang init` | Create or migrate the schema |
 | `ruang export` | Print a JSON backup to stdout |
 | `ruang import <file>` | Upsert a JSON backup |
-| `ruang agent register --name <name> [--role <role>] [--harness <harness>] [--room bizdev\|keuangan\|studio] [--color #rrggbb] [--orchestrator] [--seat <n>]` | Create or update an agent |
-| `ruang agent status <name> <working\|reviewing\|idle\|blocked\|offline> [--task <id>]` | Set presence (also refreshes the heartbeat) |
+| `ruang agent register --name <name> [--role <role>] [--harness <harness>] [--room <room>] [--color "#3a86ff"] [--orchestrator] [--seat <n>]` | Create or update an agent |
+| `ruang agent status <name> <status> [--task <id>]` | Set presence (also refreshes the heartbeat) |
 | `ruang agent list [--json]` | List agents and online state |
 | `ruang task add <title> [--desc <text>] [--assignee <name>] [--priority <n>] [--due "YYYY-MM-DD HH:mm"] [--created-by <name>]` | Create a task |
 | `ruang task assign <id> <agent> [--by <agent>]` | Assign a task |
 | `ruang task claim <id> --agent <name>` | Claim a task and set it to `doing` |
-| `ruang task status <id> <todo\|doing\|review\|done\|blocked>` | Set task status |
+| `ruang task status <id> <status>` | Set task status |
 | `ruang task dep <id> <id>` | Make the first task depend on the second |
 | `ruang task list [--agent <name>] [--status <status>] [--json]` | List tasks |
 | `ruang cal add <title> --start "YYYY-MM-DD HH:mm" [--end ...] [--agent <name>] [--task <id>] [--kind <kind>] [--notes <text>]` | Add a calendar event |
@@ -113,7 +115,11 @@ bun run ruang --help
 
 `--json` is available on the read commands: `agent list`, `task list`, and `cal list`.
 
-Task IDs are 10 characters; any unique prefix works in place of the full ID. Agent commands take the agent name.
+Agent statuses are `working`, `reviewing`, `idle`, `blocked`, `offline`; task statuses are `todo`, `doing`,
+`review`, `done`, `blocked`; rooms are `bizdev`, `keuangan`, `studio`.
+
+Task commands, `note --task`, and `cal add --task` accept unique task-ID prefixes. `agent status --task`
+requires the full task ID; agent commands otherwise take the agent name.
 
 ## Orchestrator and worker examples
 
@@ -139,10 +145,10 @@ bun run ruang task status <task-id> done
 bun run ruang agent status raka idle
 ```
 
-Dependencies are advisory: `task claim` prints `Menunggu <id>` when a dependency is not done yet. Only an
-explicit `task status ... blocked` blocks work. Presence goes stale after 10 minutes without a heartbeat
-(any `agent status` command refreshes it); stale agents show as offline. Ruang never starts or stops agent
-processes — the CLI is the only integration point.
+Dependencies are advisory: `task claim` prints `Menunggu <id>` when a dependency is not done yet. A
+`task status ... blocked` marks a blocker but does not prevent another agent from claiming the task.
+Presence goes stale after 10 minutes without a heartbeat (any `agent status` command refreshes it); stale
+agents show as offline. Ruang never starts or stops agent processes — the CLI is the only integration point.
 
 ## Backup
 
@@ -155,16 +161,24 @@ bun run ruang import backup.json
 one-day point-in-time restore, so export periodically to a location outside the VM. Credentials are not
 included in the backup. Do not commit backups.
 
+On Windows PowerShell 5.1, `>` may write UTF-16 that `import` cannot read. Use `cmd`, bash, or:
+
+```powershell
+bun run ruang export | Out-File -Encoding utf8 backup.json
+```
+
 ## Muse deployment
 
 Ruang is a plain Bun app; it does not depend on Hermes, Muse, or OpenCode at runtime.
 
 1. Run the same app inside the Muse VM: `bun install`, `bun run build`, then `bun run start`.
-2. Put `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in Muse secrets (never in the repo).
-3. Keep a copy of the credentials outside the VM: if the VM is lost, the external Turso database survives,
+2. Expose the app port. `PORT` defaults to `3001`; expose it in the Muse preview, or set `PORT` to the port
+   Muse provides and use that in the preview URL.
+3. Put `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in Muse secrets (never in the repo).
+4. Keep a copy of the credentials outside the VM: if the VM is lost, the external Turso database survives,
    but you still need the token to reach it.
-4. Data survives VM sleep because it lives in Turso, not on the VM disk.
-5. Set `HOST=0.0.0.0` only if the Muse preview proxy requires a non-loopback bind.
+5. Data survives VM sleep because it lives in Turso, not on the VM disk.
+6. Set `HOST=0.0.0.0` only for LAN phone access or if the Muse preview proxy requires a non-loopback bind.
 
 ## Security
 
