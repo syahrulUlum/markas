@@ -38,6 +38,39 @@ test('unsupported versions are rejected', async () => {
   })
 })
 
+test('re-import preserves rows that only exist in the target', async () => {
+  await withTestDb(async (source) => {
+    await registerAgent(source, { name: 'raka' })
+    await addTask(source, { title: 'Dari backup' })
+    const backup = await exportAll(source)
+
+    await withTestDb(async (target) => {
+      await importAll(target, backup)
+      const raka = (await listAgents(target)).find((agent) => agent.name === 'raka')!
+      const local = await addTask(target, { title: 'Hanya target', assignee: 'raka' })
+      await importAll(target, backup)
+      expect((await getTask(target, local.id)).assignee).toBe(raka.id)
+    })
+  })
+})
+
+test('rejects an agent name conflict before writing anything', async () => {
+  await withTestDb(async (source) => {
+    await source.execute(
+      "INSERT INTO agents (id, name, created_at) VALUES ('src-raka', 'raka', '2026-12-03T00:00:00.000Z')",
+    )
+    const backup = await exportAll(source)
+
+    await withTestDb(async (target) => {
+      await target.execute(
+        "INSERT INTO agents (id, name, created_at) VALUES ('tgt-raka', 'raka', '2026-12-03T00:00:00.000Z')",
+      )
+      await expect(importAll(target, backup)).rejects.toThrow('Agent name conflict: raka')
+      expect((await listAgents(target)).map((agent) => agent.id)).toEqual(['tgt-raka'])
+    })
+  })
+})
+
 test('round-trips dependencies, calendar events, and activity events', async () => {
   await withTestDb(async (source) => {
     await registerAgent(source, { name: 'raka', role: 'tender' })

@@ -18,12 +18,14 @@ type BackupTable = Exclude<keyof Backup, 'version' | 'exportedAt'>
 interface TableSpec {
   table: BackupTable
   columns: string[]
+  primaryKey: string[]
 }
 
 // Order is the FK-safe insert order for imports.
 const TABLES: TableSpec[] = [
   {
     table: 'agents',
+    primaryKey: ['id'],
     columns: [
       'id',
       'name',
@@ -41,6 +43,7 @@ const TABLES: TableSpec[] = [
   },
   {
     table: 'tasks',
+    primaryKey: ['id'],
     columns: [
       'id',
       'title',
@@ -54,12 +57,21 @@ const TABLES: TableSpec[] = [
       'updated_at',
     ],
   },
-  { table: 'task_dependencies', columns: ['task_id', 'depends_on'] },
+  {
+    table: 'task_dependencies',
+    primaryKey: ['task_id', 'depends_on'],
+    columns: ['task_id', 'depends_on'],
+  },
   {
     table: 'calendar_events',
+    primaryKey: ['id'],
     columns: ['id', 'title', 'start_at', 'end_at', 'agent_id', 'task_id', 'kind', 'notes'],
   },
-  { table: 'events', columns: ['id', 'agent_id', 'task_id', 'type', 'message', 'created_at'] },
+  {
+    table: 'events',
+    primaryKey: ['id'],
+    columns: ['id', 'agent_id', 'task_id', 'type', 'message', 'created_at'],
+  },
 ]
 
 export async function exportAll(db: Db): Promise<Backup> {
@@ -82,14 +94,32 @@ export async function exportAll(db: Db): Promise<Backup> {
   return backup
 }
 
+async function assertNoAgentNameConflicts(db: Db, agents: RawRow[]): Promise<void> {
+  const result = await db.execute('SELECT id, name FROM agents')
+  const idsByName = new Map(result.rows.map((row) => [String(row.name), String(row.id)]))
+  for (const agent of agents) {
+    const name = String(agent.name)
+    const existingId = idsByName.get(name)
+    if (existingId !== undefined && existingId !== String(agent.id)) {
+      throw new Error(`Agent name conflict: ${name}`)
+    }
+  }
+}
+
 export async function importAll(db: Db, backup: Backup): Promise<void> {
   if (backup.version !== 1) throw new Error('Unsupported backup version')
+  // Upsert by id only; a name clash on a different id would otherwise fail mid-batch.
+  await assertNoAgentNameConflicts(db, backup.agents)
 
-  const statements = TABLES.flatMap(({ table, columns }) =>
-    backup[table].map((row) => ({
-      sql: `INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
-      args: columns.map((column) => row[column] ?? null),
-    })),
-  )
+  const statements = TABLES.flatMap(({ table, columns, primaryKey }) => {
+    const updates = columns.filter((column) => !primaryKey.includes(column))
+    const conflict =
+      updates.length === 0
+        ? 'DO NOTHING'
+        : `DO UPDATE SET ${updates.map((column) => `${column} = excluded.${column}`).join(', ')}`
+    const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})
+                 ON CONFLICT(${primaryKey.join(', ')}) ${conflict}`
+    return backup[table].map((row) => ({ sql, args: columns.map((column) => row[column] ?? null) }))
+  })
   if (statements.length > 0) await db.batch(statements, 'write')
 }
