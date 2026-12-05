@@ -9,6 +9,7 @@ import {
   CHAIR_Z,
   DESK_DEPTH,
   DESK_WIDTH,
+  ORCHESTRATOR_DESK,
   ORCHESTRATOR_HOME,
   ROOMS,
   SEATS_PER_ROOM,
@@ -145,6 +146,27 @@ test('the orchestrator tours every division and returns to the neutral HQ', () =
   }
   expect(visited.size).toBe(ROOMS.length)
   expect(returnedHome).toBe(true)
+})
+
+test('the orchestrator faces the office like the other agents', () => {
+  const pose = computeOrchestratorActivity({ status: 'reviewing', phase: 0.4, time: 0, still: true })
+  expect(pose.facingY).toBe(0)
+})
+
+test('the orchestrator route never crosses his own command desk', () => {
+  for (let t = 0; t <= 320; t += 0.25) {
+    const pose = computeOrchestratorActivity({
+      status: 'reviewing',
+      phase: 1.1,
+      time: t,
+      still: false,
+    })
+    if (!pose.walking) continue
+    const insideDesk =
+      Math.abs(pose.x - ORCHESTRATOR_DESK.x) < ORCHESTRATOR_DESK.halfWidth + 0.1 &&
+      Math.abs(pose.z - ORCHESTRATOR_DESK.z) < ORCHESTRATOR_DESK.halfDepth + 0.1
+    expect(insideDesk).toBe(false)
+  }
 })
 
 test('the orchestrator tour never crosses a desk footprint', () => {

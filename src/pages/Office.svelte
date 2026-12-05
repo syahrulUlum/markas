@@ -38,7 +38,7 @@
     if (!boss) return rooms
     const hq = {
       id: ORCHESTRATOR_ROOM,
-      label: 'Markas',
+      label: 'Direksi',
       x: 0,
       width: 6,
       floor: '#f2e6d5',
@@ -71,7 +71,7 @@
   }
 
   function roomLabel(room: Room): string {
-    if (room === ORCHESTRATOR_ROOM) return 'Markas'
+    if (room === ORCHESTRATOR_ROOM) return 'Direksi'
     return ROOMS.find((r) => r.id === room)?.label ?? room
   }
 
@@ -228,22 +228,20 @@
         </div>
 
         <div class="rooms" role="group" aria-label="Pilih ruangan">
-          {#if !mobile}
-            <button
-              type="button"
-              aria-pressed={activeRoom === 'all'}
-              onclick={() => selectRoom('all')}
-            >
-              Semua
-            </button>
-          {/if}
+          <button
+            type="button"
+            aria-pressed={activeRoom === 'all'}
+            onclick={() => selectRoom('all')}
+          >
+            Semua
+          </button>
           <button
             type="button"
             aria-pressed={activeRoom === ORCHESTRATOR_ROOM}
             onclick={() => selectRoom(ORCHESTRATOR_ROOM)}
           >
             <span class="room-dot" style="--c:#f2b134"></span>
-            Markas
+            Direksi
           </button>
           {#each ROOMS as room (room.id)}
             <button
@@ -609,7 +607,7 @@
     align-items: center;
     gap: 6px;
     min-height: 36px;
-    padding: 0 12px;
+    padding: 0 10px;
     border: 0;
     border-radius: 999px;
     background: transparent;
@@ -1016,10 +1014,10 @@
       transform: translateX(-50%);
       width: max-content;
       max-width: calc(100% - 20px);
-      flex-wrap: wrap;
-      justify-content: center;
-      row-gap: 4px;
-      overflow: visible;
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
       scrollbar-width: none;
     }
 

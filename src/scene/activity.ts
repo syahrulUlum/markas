@@ -360,14 +360,18 @@ export function computeAgentActivity(input: AgentActivityInput): AgentActivityPo
   }
 }
 
-const ORCHESTRATOR_LANE_Z = 5.0
+const ORCHESTRATOR_LANE_Z = 2.15
 const ORCHESTRATOR_VISIT_Z = 2.55
 const ORCHESTRATOR_SPEED = 1.25
+// Walks around the command desk instead of through it.
+const ORCHESTRATOR_BYPASS_X = 2.0
 
 function orchestratorRoute(room: { x: number }): Point[] {
+  const bypassX = room.x < ORCHESTRATOR_HOME.x ? -ORCHESTRATOR_BYPASS_X : ORCHESTRATOR_BYPASS_X
   return simplify([
     { x: ORCHESTRATOR_HOME.x, z: ORCHESTRATOR_HOME.z },
-    { x: ORCHESTRATOR_HOME.x, z: ORCHESTRATOR_LANE_Z },
+    { x: bypassX, z: ORCHESTRATOR_HOME.z },
+    { x: bypassX, z: ORCHESTRATOR_LANE_Z },
     { x: room.x, z: ORCHESTRATOR_LANE_Z },
     { x: room.x, z: ORCHESTRATOR_VISIT_Z },
   ])
@@ -381,7 +385,7 @@ export function computeOrchestratorActivity(input: OrchestratorActivityInput): A
     return {
       x: home.x,
       z: home.z,
-      facingY: Math.PI,
+      facingY: 0,
       walking: false,
       walkCycle: 0,
       seated: false,
@@ -402,7 +406,7 @@ export function computeOrchestratorActivity(input: OrchestratorActivityInput): A
     }
   }
 
-  // Tour the four divisions one at a time, always returning to the neutral HQ.
+  // Tour the four divisions one at a time, always returning to the Direksi post.
   const routes = ROOMS.map((room) => orchestratorRoute(room))
   const travels = routes.map((route) => routeLength(route) / ORCHESTRATOR_SPEED)
   const homePause = 2.5
@@ -430,7 +434,7 @@ export function computeOrchestratorActivity(input: OrchestratorActivityInput): A
     return {
       x: home.x,
       z: home.z,
-      facingY: Math.PI + Math.sin(time * 0.6 + phase) * 0.12,
+      facingY: Math.sin(time * 0.6 + phase) * 0.12,
       walking: false,
       walkCycle: 0,
       seated: false,

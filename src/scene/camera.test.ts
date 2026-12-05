@@ -28,6 +28,6 @@ test('roomPreset returns valid targets for all and each room including riset', (
   expect(riset.target.x).toBe(12)
   const markas = roomPreset('markas')
   expect(markas.target.x).toBe(0)
-  expect(markas.target.z).toBe(4.8)
+  expect(markas.target.z).toBe(3.1)
   expect(markas.width).toBeLessThan(all.width)
 })

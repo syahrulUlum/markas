@@ -16,6 +16,7 @@ import {
   CHAIR_Z,
   DESK_WIDTH,
   deskViews,
+  ORCHESTRATOR_DESK,
   ORCHESTRATOR_HOME,
   orchestratorView,
   ROOMS,
@@ -360,52 +361,49 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
   boxWith(scene, lambert('#6f533e'), 0, -0.28, 0.25, plinthWidth - 0.4, 0.14, 15.0)
   boxWith(scene, lambert('#8ec26d'), 0, -0.17, 0.25, plinthWidth - 0.8, 0.12, 14.6)
 
-  // Architectural front terrace deck with side entrance paths flanking the neutral HQ.
-  boxWith(scene, lambert('#caa074'), 0, -0.07, 5.2, 5.4, 0.12, 1.3)
+  // Entrance forecourt: a two-tier stone dais carrying the orchestrator's command post.
+  const hqZ = 6.05
+  boxWith(scene, lambert('#d9c6a8'), 0, -0.055, hqZ, 6.4, 0.11, 2.8)
+  boxWith(scene, lambert('#efe6d6'), 0, 0.005, hqZ, 5.8, 0.11, 2.4)
+  for (const [x, z, width, depth] of [
+    [0, hqZ - 1.08, 5.4, 0.03],
+    [0, hqZ + 1.08, 5.4, 0.03],
+    [-2.68, hqZ, 0.03, 2.16],
+    [2.68, hqZ, 0.03, 2.16],
+  ] as const) {
+    boxWith(scene, lambert('#e8c47c'), x, 0.062, z, width, 0.012, depth)
+  }
+  boxWith(scene, lambert('#e6d5bc'), 0, -0.08, hqZ + 1.62, 2.6, 0.06, 0.44)
+
+  // Brand inlay on the plaza floor, read from the courtyard side.
+  const plazaMark = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.0, 0.5),
+    new THREE.MeshBasicMaterial({ map: makeSignTexture('MARKAS', '#efe6d6', '#c8a45e') }),
+  )
+  plazaMark.rotation.x = -Math.PI / 2
+  plazaMark.position.set(0, 0.063, 6.2)
+  scene.add(plazaMark)
+
+  // Command flag and flanking planters keep the dais symmetric.
+  cylinder(scene, new THREE.CylinderGeometry(0.03, 0.04, 1.5, 8), lambert('#4d4066'), 3.0, 0.75, 6.9)
+  boxWith(scene, lambert('#f2b134'), 3.32, 1.38, 6.9, 0.6, 0.36, 0.03)
+  boxWith(scene, lambert('#2b2440'), 3.32, 1.38, 6.92, 0.16, 0.16, 0.02)
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      boxWith(scene, lambert('#ede3d2'), side * 3.0, -0.095, 6.25 + i * 0.72, 1.35, 0.06, 0.52)
-    }
+    const pot = new THREE.Mesh(potGeometry, lambert('#c46d45'))
+    pot.position.set(side * 2.5, 0.24, 5.35)
+    pot.scale.setScalar(0.9)
+    scene.add(pot)
+    const leaf = new THREE.Mesh(leafGeometry, lambert('#4d9a55'))
+    leaf.position.set(side * 2.5, 0.71, 5.35)
+    leaf.scale.set(0.9, 1.04, 0.9)
+    scene.add(leaf)
+    swayingLeaves.push({ mesh: leaf, phase: side * 1.9, baseY: leaf.position.y })
   }
 
-  // Neutral orchestrator HQ deck in the courtyard, outside all four divisions.
-  const hqZ = 5.65
-  const hqBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.1, 2.25, 0.12, 24),
-    lambert('#2b2440'),
-  )
-  hqBase.position.set(0, -0.03, hqZ)
-  scene.add(hqBase)
-  const hqTop = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.06, 24), lambert('#3a3150'))
-  hqTop.position.set(0, 0.04, hqZ)
-  scene.add(hqTop)
-  const hqRing = new THREE.Mesh(new THREE.TorusGeometry(1.68, 0.04, 8, 36), basic('#f2b134'))
-  hqRing.rotation.x = Math.PI / 2
-  hqRing.position.set(0, 0.08, hqZ)
-  scene.add(hqRing)
-  boxWith(scene, lambert('#f2b134'), -1.05, 0.09, 7.05, 0.9, 0.02, 0.02)
-  boxWith(scene, lambert('#f2b134'), 1.05, 0.09, 7.05, 0.9, 0.02, 0.02)
-
-  // Standing command table with a small hologram and a MARKAS plaque.
-  cylinder(scene, new THREE.CylinderGeometry(0.16, 0.2, 0.68, 12), lambert('#4b3a2a'), 0, 0.4, 6.55)
-  cylinder(scene, new THREE.CylinderGeometry(0.72, 0.78, 0.1, 20), lambert('#6b4528'), 0, 0.78, 6.55)
-  const hqHoloMat = new THREE.MeshBasicMaterial({ color: '#72c8ff', transparent: true, opacity: 0.42 })
-  cylinder(scene, new THREE.CylinderGeometry(0.42, 0.52, 0.02, 20), hqHoloMat, 0, 0.85, 6.55)
-  cylinder(scene, new THREE.CylinderGeometry(0.3, 0.38, 0.42, 16), hqHoloMat, 0, 1.06, 6.55)
-  const hqSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.15, 0.26),
-    new THREE.MeshBasicMaterial({ map: makeSignTexture('MARKAS', '#f2b134', '#2b2440') }),
-  )
-  hqSign.position.set(0, 0.94, 6.92)
-  scene.add(hqSign)
-  // Small command flag.
-  cylinder(scene, new THREE.CylinderGeometry(0.035, 0.045, 1.7, 8), lambert('#4d4066'), 1.55, 0.85, 6.95)
-  boxWith(scene, lambert('#f2b134'), 1.9, 1.55, 6.95, 0.7, 0.4, 0.03)
-  boxWith(scene, lambert('#2b2440'), 1.9, 1.55, 6.96, 0.18, 0.18, 0.02)
   // Wooden outdoor bench on the left front lawn.
-  boxWith(scene, lambert('#b88456'), -4.75, 0.24, 5.85, 1.5, 0.08, 0.46)
-  boxWith(scene, lambert('#4d4066'), -5.3, 0.09, 5.85, 0.08, 0.26, 0.38)
-  boxWith(scene, lambert('#4d4066'), -4.2, 0.09, 5.85, 0.08, 0.26, 0.38)
+  boxWith(scene, lambert('#b88456'), -4.75, 0.2, 5.85, 1.5, 0.08, 0.46)
+  boxWith(scene, lambert('#4d4066'), -5.3, -0.02, 5.85, 0.08, 0.4, 0.38)
+  boxWith(scene, lambert('#4d4066'), -4.2, -0.02, 5.85, 0.08, 0.4, 0.38)
 
   // Building base, warm wood floor, and crisp architectural walls.
   boxWith(scene, lambert('#a6784f'), 0, -0.06, 0, baseWidth, 0.22, 9.5)
@@ -710,8 +708,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
       addCabinet(group, room.x + 2.55, -4.02, room.rug)
       addLounge(group, room.x - 1.7, frontZ, room.rug)
       addSideTable(group, room.x - 0.35, frontZ + 0.05, room.rug)
-      addWaterCooler(group, room.x + 3.25, frontZ + 0.1)
-      addPlant(group, room.x - 3.35, frontZ + 0.25, 0.85)
+      addWaterCooler(group, room.x - 3.25, frontZ + 0.1)
       addPlant(group, room.x - 3.3, -3.95, 0.8)
     } else if (room.theme === 'espresso') {
       addWallArt(group, room.x, -4.49, room.rug)
@@ -722,7 +719,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
       boxWith(group, basic('#f2b134'), room.x + 1.6, 1.35, frontZ - 0.16, 0.24, 0.1, 0.015)
       boxWith(group, lambert('#e9eef3'), room.x + 2.4, 1.13, frontZ, 0.34, 0.34, 0.28)
       cylinder(group, cupGeometry, lambert('#fffaf3'), room.x + 2.35, 1.02, frontZ + 0.2, 1.2)
-      addWaterCooler(group, room.x - 3.25, frontZ + 0.1)
+      addWaterCooler(group, room.x + 3.25, frontZ + 0.1)
       addPlant(group, room.x + 3.3, -3.95, 0.8)
       addCabinetPlant(group, room.x - 2.55, -4.02)
     } else {
@@ -743,13 +740,56 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
     if (room.id !== boardId) addWallClock(group, room.x, -4.44)
   }
 
-  // Room dividers with clean central doorway scaled to division boundaries.
+  // Back partitions keep the desk rows separated; the front lobby stays open
+  // so the orchestrator and walking agents can move between divisions.
   for (const x of roomDividerPositions()) {
     boxWith(scene, lambert('#f4ebdf'), x, 0.72, -3.05, 0.16, 1.32, 2.75)
     boxWith(scene, lambert('#c99d70'), x, 1.4, -3.05, 0.22, 0.07, 2.83)
-    boxWith(scene, lambert('#f4ebdf'), x, 0.56, 3.05, 0.16, 1.0, 2.45)
-    boxWith(scene, lambert('#c99d70'), x, 1.08, 3.05, 0.22, 0.07, 2.53)
   }
+
+  // Direksi executive nook in the open front lobby. The boss works at his desk
+  // facing into the office, the same orientation as every other agent.
+  const bossDeskZ = ORCHESTRATOR_DESK.z
+  // Gold floor inlay marks the zone between the two division rugs.
+  boxWith(scene, lambert('#e8c47c'), 0, 0.0705, 2.35, 2.2, 0.012, 0.025)
+  boxWith(scene, lambert('#e8c47c'), 0, 0.0705, 4.15, 2.2, 0.012, 0.025)
+  boxWith(scene, lambert('#e8c47c'), -1.1, 0.0705, 3.25, 0.025, 0.012, 1.8)
+  boxWith(scene, lambert('#e8c47c'), 1.1, 0.0705, 3.25, 0.025, 0.012, 1.8)
+
+  // Executive desk: ink top, wood base, gold trim, finished panel facing the office.
+  boxWith(scene, lambert('#7a5230'), 0, 0.5, bossDeskZ - 0.42, 2.6, 0.8, 0.08)
+  boxWith(scene, lambert('#8a5d38'), 0, 0.9, bossDeskZ, 2.8, 0.08, 0.95)
+  boxWith(scene, lambert('#2b2440'), 0, 0.945, bossDeskZ, 2.5, 0.015, 0.76)
+  boxWith(scene, lambert('#f2b134'), 0, 0.88, bossDeskZ - 0.462, 2.6, 0.025, 0.02)
+  for (const side of [-1, 1]) {
+    boxWith(scene, lambert('#6b4528'), side * 1.28, 0.46, bossDeskZ, 0.12, 0.8, 0.82)
+    addPlant(scene, side * 2.5, 4.05, 0.9)
+  }
+
+  // Desk dressing: nameplate toward the courtyard, hologram, mug, papers, lamp.
+  boxWith(scene, lambert('#2b2440'), 0, 0.975, bossDeskZ + 0.33, 0.62, 0.04, 0.16)
+  const plate = boxWith(scene, lambert('#2b2440'), 0, 1.045, bossDeskZ + 0.35, 0.6, 0.16, 0.03)
+  plate.rotation.x = 0.12
+  const nameplate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.56, 0.14),
+    new THREE.MeshBasicMaterial({ map: makeSignTexture('MARKAS', '#2b2440', '#f2b134') }),
+  )
+  nameplate.position.set(0, 1.045, bossDeskZ + 0.367)
+  nameplate.rotation.x = 0.12
+  scene.add(nameplate)
+
+  const hqHoloMat = new THREE.MeshBasicMaterial({ color: '#72c8ff', transparent: true, opacity: 0.42 })
+  cylinder(scene, new THREE.CylinderGeometry(0.16, 0.2, 0.05, 16), lambert('#4b3a2a'), -0.8, 0.978, bossDeskZ - 0.05)
+  cylinder(scene, new THREE.CylinderGeometry(0.2, 0.26, 0.012, 20), hqHoloMat, -0.8, 1.008, bossDeskZ - 0.05)
+  cylinder(scene, new THREE.CylinderGeometry(0.1, 0.2, 0.3, 14), hqHoloMat, -0.8, 1.17, bossDeskZ - 0.05)
+  cylinder(scene, cupGeometry, lambert('#fffaf3'), 0.5, 1.008, bossDeskZ - 0.12)
+  boxWith(scene, lambert('#fffaf3'), 0.15, 0.963, bossDeskZ + 0.05, 0.36, 0.02, 0.26)
+  const paperTop = boxWith(scene, lambert('#f4ead8'), 0.2, 0.975, bossDeskZ + 0.07, 0.3, 0.02, 0.22)
+  paperTop.rotation.y = -0.18
+  boxWith(scene, lambert('#b98a3c'), -1.15, 1.06, bossDeskZ + 0.1, 0.05, 0.22, 0.05)
+  const hqLamp = new THREE.Mesh(lampShadeGeometry, basic('#ffe89e'))
+  hqLamp.position.set(-1.15, 1.2, bossDeskZ + 0.1)
+  scene.add(hqLamp)
 
   const agentsRoot = new THREE.Group()
   scene.add(agentsRoot)
@@ -1151,8 +1191,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
           still,
         })
 
-    const onHqDeck = state.isOrchestrator && Math.hypot(activity.x, activity.z - hqZ) < 2.1
-    state.group.position.set(activity.x, onHqDeck ? 0.07 : 0, activity.z)
+    state.group.position.set(activity.x, 0, activity.z)
     state.group.rotation.y = activity.facingY
     body.position.set(0, activity.seated ? -0.06 : 0.04, activity.seated ? -0.07 : 0)
     body.rotation.x = 0
@@ -1263,7 +1302,8 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
 
       const inSelectedRoom =
         selectedRoom !== null &&
-        Math.abs(state.group.position.x - selectedRoom.x) <= selectedRoom.width / 2 + 0.25
+        Math.abs(state.group.position.x - selectedRoom.x) <= selectedRoom.width / 2 + 0.25 &&
+        Math.abs(state.group.position.z) <= ROOM_DEPTH / 2 + 0.6
       state.group.visible = mode === 'all' || state.room === mode || inSelectedRoom
       if (!state.group.visible) continue
 
@@ -1312,7 +1352,7 @@ export function createOffice(canvas: HTMLCanvasElement, options: OfficeOptions):
 
     const visible: { state: AgentVisual; left: number; top: number }[] = []
     for (const state of agentStates.values()) {
-      if (!state.group.visible || (mode === 'all' && state.status === 'offline')) {
+      if (!state.group.visible || (mode === 'all' && state.status === 'offline' && !state.isOrchestrator)) {
         state.label.hidden = true
         continue
       }
