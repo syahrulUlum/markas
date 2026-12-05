@@ -10,3 +10,6 @@ test-results/
 playwright-report/
 .playwright-mcp/
 e2e-shots/
+docs/superpowers/
+e2e/
+playwright.config.ts
