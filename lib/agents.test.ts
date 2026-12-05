@@ -88,3 +88,14 @@ test('moving into an occupied room takes the lowest free seat', async () => {
     expect(studioSeats).toEqual([1, 2])
   })
 })
+
+test('registerAgent accepts new division slug riset and rejects invalid room slugs', async () => {
+  await withTestDb(async (db) => {
+    const riset = await registerAgent(db, { name: 'nala', room: 'riset' })
+    expect(riset.room).toBe('riset')
+    expect(riset.seat).toBe(1)
+    await expect(registerAgent(db, { name: 'bima', room: 'bad room!' })).rejects.toThrow(
+      'Invalid room: bad room!',
+    )
+  })
+})

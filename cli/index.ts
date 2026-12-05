@@ -12,19 +12,20 @@ import { addCalendarEvent, listCalendarEvents } from '../lib/calendar.ts'
 import { addNote } from '../lib/events.ts'
 import { exportAll, importAll, type Backup } from '../lib/backup.ts'
 import type { AgentStatus, Room, TaskStatus } from '../lib/types.ts'
+import { ROOM_IDS } from '../lib/rooms.ts'
 import { intFlag, parseArgs, stringFlag, type Flags } from './parse.ts'
 import { humanTime } from './format.ts'
 
-const ROOMS: Room[] = ['bizdev', 'keuangan', 'studio']
+const ROOM_LIST = ROOM_IDS.join('|')
 const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done', 'blocked']
 
-const USAGE = `Ruang CLI
+const USAGE = `Markas CLI
 
   ruang init
   ruang export
   ruang import <file>
   ruang agent register --name <name> [--role <role>] [--harness <harness>]
-                       [--room bizdev|keuangan|studio] [--color #rrggbb]
+                       [--room ${ROOM_LIST}] [--color #rrggbb]
                        [--orchestrator] [--seat <n>]
   ruang agent status <name> <working|reviewing|idle|blocked|offline> [--task <id>]
   ruang agent list [--json]
@@ -76,10 +77,10 @@ async function importFile(db: Db, path: string): Promise<void> {
 
 async function agentCommand(db: Db, sub: string | undefined, rest: string[], flags: Flags): Promise<void> {
   if (sub === 'register') {
-    const usage = 'Pemakaian: ruang agent register --name <name> [--role <role>] [--harness <harness>] [--room bizdev|keuangan|studio] [--color #rrggbb] [--orchestrator] [--seat <n>]'
+    const usage = `Pemakaian: ruang agent register --name <name> [--role <role>] [--harness <harness>] [--room ${ROOM_LIST}] [--color #rrggbb] [--orchestrator] [--seat <n>]`
     const name = need(stringFlag(flags, 'name'), usage)
     const room = stringFlag(flags, 'room')
-    if (room !== undefined && !ROOMS.includes(room as Room)) throw new Error(`Room tidak dikenal: ${room}`)
+    if (room !== undefined && !ROOM_IDS.includes(room)) throw new Error(`Room tidak dikenal: ${room}`)
     const agent = await registerAgent(db, {
       name,
       role: stringFlag(flags, 'role'),

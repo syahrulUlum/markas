@@ -1,4 +1,4 @@
-export type Room = 'bizdev' | 'keuangan' | 'studio'
+export type Room = string
 
 export type AgentStatus = 'working' | 'reviewing' | 'idle' | 'blocked' | 'offline'
 

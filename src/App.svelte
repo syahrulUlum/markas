@@ -23,7 +23,7 @@
     tugas: 'Papan kerja',
     kalender: 'Jadwal',
     agen: 'Tim',
-    aktivitas: 'Log',
+    aktivitas: 'Linimasa',
   }
 
   let page = $state<Page>(pageFromHash(location.hash))
@@ -34,22 +34,50 @@
     poll.status === 'loading' ? 'Menghubungkan…' : poll.status === 'ready' ? 'Terhubung' : 'Gagal',
   )
 
+  interface PageKpi {
+    value: number
+    label: string
+    tone?: 'good' | 'warn'
+  }
+
   const intro = $derived.by(() => {
     if (!poll.data || page === 'kantor') return null
     const open = poll.data.tasks.filter((task) => task.status !== 'done').length
+    const blocked = poll.data.tasks.filter((task) => task.status === 'blocked').length
     const done = poll.data.tasks.filter((task) => task.status === 'done').length
-    const active = poll.data.agents.filter(
+    const working = poll.data.agents.filter(
       (agent) => agent.online && agent.status === 'working',
     ).length
+    const online = poll.data.agents.filter((agent) => agent.online).length
+
     switch (page) {
-      case 'tugas':
-        return { title: 'Tugas', sub: `${open} terbuka · ${done} selesai` }
-      case 'kalender':
-        return { title: 'Kalender', sub: 'Agenda dan tenggat tujuh hari ke depan' }
-      case 'agen':
-        return { title: 'Agen', sub: `${poll.data.agents.length} agen · ${active} aktif` }
-      case 'aktivitas':
-        return { title: 'Aktivitas', sub: 'Catatan terbaru dari kantor' }
+      case 'tugas': {
+        const kpis: PageKpi[] = [
+          { value: open, label: 'terbuka' },
+          ...(blocked > 0 ? [{ value: blocked, label: 'terhambat', tone: 'warn' as const }] : []),
+          { value: done, label: 'selesai', tone: 'good' },
+        ]
+        return { title: 'Tugas', sub: 'Alur kerja dan prioritas seluruh tim', kpis }
+      }
+      case 'kalender': {
+        const kpis: PageKpi[] = [
+          { value: poll.data.calendar.length, label: 'agenda' },
+          { value: poll.data.tasks.filter((t) => t.dueAt && t.status !== 'done').length, label: 'tenggat' },
+        ]
+        return { title: 'Kalender', sub: 'Agenda dan tenggat tujuh hari ke depan', kpis }
+      }
+      case 'agen': {
+        const kpis: PageKpi[] = [
+          { value: working, label: 'aktif', tone: 'good' },
+          { value: online, label: 'online' },
+          { value: poll.data.agents.length, label: 'total' },
+        ]
+        return { title: 'Agen', sub: 'Status, peran, dan penugasan tim kantor', kpis }
+      }
+      case 'aktivitas': {
+        const kpis: PageKpi[] = [{ value: poll.data.events.length, label: 'catatan' }]
+        return { title: 'Aktivitas', sub: 'Catatan terbaru dari seluruh ruangan', kpis }
+      }
       default:
         return null
     }
@@ -81,13 +109,34 @@
 
 <div class="shell" class:office-mode={page === 'kantor'}>
   <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">R</span>
+    <a class="brand" href="#/kantor">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="22" height="22">
+          <path d="M32 13 50 23 32 33 14 23Z" fill="#fffaf3" fill-opacity="0.22" />
+          <path
+            d="M32 13 50 23v20L32 53 14 43V23Z"
+            fill="none"
+            stroke="#fffaf3"
+            stroke-width="4.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M14 23 32 33l18-10M32 33v20"
+            fill="none"
+            stroke="#fffaf3"
+            stroke-width="4.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle cx="49" cy="17" r="7" fill="#e4572e" stroke="#2d2846" stroke-width="2.5" />
+        </svg>
+      </span>
       <span class="brand-copy">
-        <strong>Kantor AI</strong>
+        <strong>Markas</strong>
         <span class="clock">{formatJakarta(now)} WIB</span>
       </span>
-    </div>
+    </a>
 
     <nav class="topnav" aria-label="Navigasi utama">
       {#each PAGES as item}
@@ -117,31 +166,55 @@
   {/if}
 
   <main class:office-main={page === 'kantor'}>
-    {#if intro}
-      <header class="page-head">
-        <p class="page-eyebrow">{eyebrows[page]}</p>
-        <h1>{intro.title}</h1>
-        <p class="page-sub">{intro.sub}</p>
-      </header>
-    {/if}
+    {#if page === 'kantor'}
+      {#if poll.status === 'loading' && !poll.data}
+        <p class="loading" style="padding: 16px;">Memuat data…</p>
+      {:else if poll.status === 'error' && !poll.data}
+        <div class="banner" role="alert" style="margin: 16px;">
+          <span>{poll.error ?? 'Gagal memuat data'}</span>
+          <button type="button" onclick={() => void poll.refresh()}>Coba lagi</button>
+        </div>
+      {:else if poll.data}
+        <Office snapshot={poll.data} />
+      {/if}
+    {:else}
+      <div class="page-wrap" data-narrow={page === 'aktivitas'}>
+        {#if intro}
+          <header class="page-head">
+            <div>
+              <p class="page-eyebrow">{eyebrows[page]}</p>
+              <h1>{intro.title}</h1>
+              <p class="page-sub">{intro.sub}</p>
+            </div>
+            {#if intro.kpis.length > 0}
+              <div class="page-kpis">
+                {#each intro.kpis as kpi (kpi.label)}
+                  <span class="kpi" data-tone={kpi.tone}>
+                    <b>{kpi.value}</b> {kpi.label}
+                  </span>
+                {/each}
+              </div>
+            {/if}
+          </header>
+        {/if}
 
-    {#if poll.status === 'loading' && !poll.data}
-      <p class="loading">Memuat data…</p>
-    {:else if poll.status === 'error' && !poll.data}
-      <div class="banner" role="alert">
-        <span>{poll.error ?? 'Gagal memuat data'}</span>
-        <button type="button" onclick={() => void poll.refresh()}>Coba lagi</button>
+        {#if poll.status === 'loading' && !poll.data}
+          <p class="loading">Memuat data…</p>
+        {:else if poll.status === 'error' && !poll.data}
+          <div class="banner" role="alert">
+            <span>{poll.error ?? 'Gagal memuat data'}</span>
+            <button type="button" onclick={() => void poll.refresh()}>Coba lagi</button>
+          </div>
+        {:else if poll.data && page === 'agen'}
+          <Agents snapshot={poll.data} />
+        {:else if poll.data && page === 'aktivitas'}
+          <Activity snapshot={poll.data} />
+        {:else if poll.data && page === 'tugas'}
+          <Tasks snapshot={poll.data} />
+        {:else if poll.data && page === 'kalender'}
+          <Calendar snapshot={poll.data} />
+        {/if}
       </div>
-    {:else if poll.data && page === 'agen'}
-      <Agents snapshot={poll.data} />
-    {:else if poll.data && page === 'aktivitas'}
-      <Activity snapshot={poll.data} />
-    {:else if poll.data && page === 'tugas'}
-      <Tasks snapshot={poll.data} />
-    {:else if poll.data && page === 'kalender'}
-      <Calendar snapshot={poll.data} />
-    {:else if poll.data && page === 'kantor'}
-      <Office snapshot={poll.data} />
     {/if}
   </main>
 

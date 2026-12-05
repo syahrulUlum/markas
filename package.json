@@ -10,7 +10,8 @@
     "build": "vite build",
     "start": "bun server/index.ts",
     "test": "bun test",
-    "ruang": "bun cli/index.ts"
+    "ruang": "bun cli/index.ts",
+    "seed": "bun scripts/seed.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

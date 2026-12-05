@@ -1,6 +1,7 @@
 import type { Row } from '@libsql/client'
 import type { Db } from './db.ts'
 import { newId } from './ids.ts'
+import { isValidRoomSlug } from './rooms.ts'
 import { isStale } from './time.ts'
 import type { Agent, AgentStatus, Room } from './types.ts'
 
@@ -22,6 +23,11 @@ function normalizeName(name: string): string {
   const normalized = name.trim().toLowerCase()
   if (!NAME_PATTERN.test(normalized)) throw new Error(`Invalid agent name: ${name}`)
   return normalized
+}
+
+function validateRoom(room: string): Room {
+  if (!isValidRoomSlug(room)) throw new Error(`Invalid room: ${room}`)
+  return room
 }
 
 function toAgent(row: Row, now: Date): Agent {
@@ -64,7 +70,7 @@ export async function registerAgent(db: Db, input: RegisterAgentInput): Promise<
 
   if (existing) {
     const currentRoom = String(existing.room) as Room
-    const room = input.room ?? currentRoom
+    const room = input.room === undefined ? currentRoom : validateRoom(input.room)
     // A moved agent must not carry a colliding seat into the new room.
     const seat = input.seat ?? (room === currentRoom ? Number(existing.seat) : await nextSeat(db, room))
     await db.execute({
@@ -84,7 +90,7 @@ export async function registerAgent(db: Db, input: RegisterAgentInput): Promise<
     return toAgent((await findAgentRow(db, name))!, now)
   }
 
-  const room = input.room ?? 'studio'
+  const room = input.room === undefined ? 'studio' : validateRoom(input.room)
   await db.execute({
     sql: `INSERT INTO agents
             (id, name, role, harness, room, seat, color, status, current_task_id,
