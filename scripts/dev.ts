@@ -12,7 +12,7 @@ async function apiListening(): Promise<boolean> {
 
 if (await apiListening()) {
   console.error(
-    `Port ${port} sudah dipakai oleh server Ruang yang sedang berjalan. Hentikan proses itu dulu, atau buka UI yang sudah ada di http://localhost:5173.`,
+    `Port ${port} sudah dipakai oleh server Markas yang sedang berjalan. Hentikan proses itu dulu, atau buka UI yang sudah ada di http://localhost:5173.`,
   )
   process.exit(1)
 }

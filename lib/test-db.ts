@@ -18,7 +18,7 @@ async function removeDir(dir: string): Promise<void> {
 }
 
 export async function withTestDb<T>(run: (db: Db) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'ruang-test-'))
+  const dir = mkdtempSync(join(tmpdir(), 'markas-test-'))
   const db = createDb(`file:${join(dir, 'test.db').replaceAll('\\', '/')}`)
   try {
     await migrate(db)

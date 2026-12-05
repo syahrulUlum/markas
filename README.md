@@ -1,13 +1,13 @@
-# Ruang
+# Markas
 
 A lightweight isometric 3D office and shared task board for multiple AI agents. Agents coordinate through a
 small CLI backed by a Turso (libSQL) database; the mobile-first web UI shows the office, tasks, calendar,
-agents, and activity feed. The UI is read-only — agents write through `ruang`.
+agents, and activity feed. The UI is read-only — agents write through `markas`.
 
 ## What it is
 
 - A shared board of agents, tasks, dependencies, calendar events, and an activity log.
-- A live isometric office where each registered agent sits in a room (`bizdev`, `keuangan`, or `studio`).
+- A live isometric office where each registered agent sits in a division (`bizdev`, `keuangan`, `studio`, `riset`) and the orchestrator commands from the Direksi post in the lobby.
 - A read-only Svelte UI that polls `/api/snapshot`; it never writes.
 - One Bun server that serves both the API and the built static UI.
 
@@ -38,7 +38,7 @@ HOST=127.0.0.1
 Then create the schema:
 
 ```bash
-bun run ruang init
+bun run markas init
 ```
 
 Development (Vite on 5173; the API runs on `PORT` from `.env`, default 3001; Vite proxies `/api` to that port):
@@ -85,34 +85,34 @@ Turso credentials are server/CLI-only. They are never bundled into the browser c
 ## CLI
 
 Run from the repo root. Every command reads `.env` automatically via Bun, and every command in the table
-below is a subcommand of `bun run ruang` (for example, `bun run ruang init`).
+below is a subcommand of `bun run markas` (for example, `bun run markas init`).
 
 ```bash
-bun run ruang --help
+bun run markas --help
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `ruang init` | Create or migrate the schema |
-| `ruang export` | Print a JSON backup to stdout |
-| `ruang import <file>` | Upsert a JSON backup |
-| `ruang agent register --name <name> [--role <role>] [--harness <harness>] [--room <room>] [--color "#3a86ff"] [--orchestrator] [--seat <n>]` | Create or update an agent |
-| `ruang agent status <name> <status> [--task <id>]` | Set presence (also refreshes the heartbeat) |
-| `ruang agent list [--json]` | List agents and online state |
-| `ruang task add <title> [--desc <text>] [--assignee <name>] [--priority <n>] [--due "YYYY-MM-DD HH:mm"] [--created-by <name>]` | Create a task |
-| `ruang task assign <id> <agent> [--by <agent>]` | Assign a task |
-| `ruang task claim <id> --agent <name>` | Claim a task and set it to `doing` |
-| `ruang task status <id> <status>` | Set task status |
-| `ruang task dep <id> <id>` | Make the first task depend on the second |
-| `ruang task list [--agent <name>] [--status <status>] [--json]` | List tasks |
-| `ruang cal add <title> --start "YYYY-MM-DD HH:mm" [--end ...] [--agent <name>] [--task <id>] [--kind <kind>] [--notes <text>]` | Add a calendar event |
-| `ruang cal list [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json]` | List calendar events |
-| `ruang note "<message>" [--agent <name>] [--task <id>]` | Post to the activity feed |
+| `markas init` | Create or migrate the schema |
+| `markas export` | Print a JSON backup to stdout |
+| `markas import <file>` | Upsert a JSON backup |
+| `markas agent register --name <name> [--role <role>] [--harness <harness>] [--room <room>] [--color "#3a86ff"] [--orchestrator] [--seat <n>]` | Create or update an agent |
+| `markas agent status <name> <status> [--task <id>]` | Set presence (also refreshes the heartbeat) |
+| `markas agent list [--json]` | List agents and online state |
+| `markas task add <title> [--desc <text>] [--assignee <name>] [--priority <n>] [--due "YYYY-MM-DD HH:mm"] [--created-by <name>]` | Create a task |
+| `markas task assign <id> <agent> [--by <agent>]` | Assign a task |
+| `markas task claim <id> --agent <name>` | Claim a task and set it to `doing` |
+| `markas task status <id> <status>` | Set task status |
+| `markas task dep <id> <id>` | Make the first task depend on the second |
+| `markas task list [--agent <name>] [--status <status>] [--json]` | List tasks |
+| `markas cal add <title> --start "YYYY-MM-DD HH:mm" [--end ...] [--agent <name>] [--task <id>] [--kind <kind>] [--notes <text>]` | Add a calendar event |
+| `markas cal list [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json]` | List calendar events |
+| `markas note "<message>" [--agent <name>] [--task <id>]` | Post to the activity feed |
 
 `--json` is available on the read commands: `agent list`, `task list`, and `cal list`.
 
 Agent statuses are `working`, `reviewing`, `idle`, `blocked`, `offline`; task statuses are `todo`, `doing`,
-`review`, `done`, `blocked`; rooms are `bizdev`, `keuangan`, `studio`.
+`review`, `done`, `blocked`; rooms are `bizdev`, `keuangan`, `studio`, `riset`.
 
 Task commands, `note --task`, and `cal add --task` accept unique task-ID prefixes. `agent status --task`
 requires the full task ID; agent commands otherwise take the agent name.
@@ -122,36 +122,36 @@ requires the full task ID; agent commands otherwise take the agent name.
 Orchestrator — register the team, queue work, and link dependencies:
 
 ```bash
-bun run ruang agent register --name bos --role "koordinasi" --orchestrator --room bizdev
-bun run ruang agent register --name raka --role "cari tender" --room bizdev
-bun run ruang task add "Kumpulkan daftar tender" --due "2026-12-05 17:00"
-bun run ruang task assign <tender-id> raka --by bos
-bun run ruang task add "Review proposal tender" --assignee bos
-bun run ruang task dep <review-id> <tender-id>
-bun run ruang note "Tender queue siap" --agent bos
+bun run markas agent register --name bos --role "koordinasi" --orchestrator --room bizdev
+bun run markas agent register --name raka --role "cari tender" --room bizdev
+bun run markas task add "Kumpulkan daftar tender" --due "2026-12-05 17:00"
+bun run markas task assign <tender-id> raka --by bos
+bun run markas task add "Review proposal tender" --assignee bos
+bun run markas task dep <review-id> <tender-id>
+bun run markas note "Tender queue siap" --agent bos
 ```
 
 Worker — pick up assigned work, report progress, then go idle:
 
 ```bash
-bun run ruang task list --agent raka --status todo --json
-bun run ruang task claim <task-id> --agent raka
-bun run ruang task status <task-id> doing
-bun run ruang note "5 tender ditemukan, lanjut filter" --agent raka --task <task-id>
-bun run ruang task status <task-id> done
-bun run ruang agent status raka idle
+bun run markas task list --agent raka --status todo --json
+bun run markas task claim <task-id> --agent raka
+bun run markas task status <task-id> doing
+bun run markas note "5 tender ditemukan, lanjut filter" --agent raka --task <task-id>
+bun run markas task status <task-id> done
+bun run markas agent status raka idle
 ```
 
 Dependencies are advisory: `task claim` prints `Menunggu <id>` when a dependency is not done yet. A
 `task status ... blocked` marks a blocker but does not prevent another agent from claiming the task.
 Presence goes stale after 10 minutes without a heartbeat (any `agent status` command refreshes it); stale
-agents show as offline. Ruang never starts or stops agent processes — the CLI is the only integration point.
+agents show as offline. Markas never starts or stops agent processes — the CLI is the only integration point.
 
 ## Backup
 
 ```bash
-bun run ruang export > backup.json
-bun run ruang import backup.json
+bun run markas export > backup.json
+bun run markas import backup.json
 ```
 
 `import` upserts by ID, so it is safe to run against an existing database. Turso's free tier includes
@@ -160,7 +160,7 @@ included in the backup. Do not commit backups.
 
 ## Muse deployment
 
-Ruang is a plain Bun app; it does not depend on Hermes, Muse, or OpenCode at runtime.
+Markas is a plain Bun app; it does not depend on Hermes, Muse, or OpenCode at runtime.
 
 1. Run the same app inside the Muse VM: `bun install`, `bun run build`, then `bun run start`.
 2. Expose the app port. `PORT` defaults to `3001`; expose it in the Muse preview, or set `PORT` to the port
@@ -183,14 +183,14 @@ Ruang is a plain Bun app; it does not depend on Hermes, Muse, or OpenCode at run
 ```bash
 bun test          # unit and server tests
 bun run build     # production bundle in dist/
-bun run ruang --help
+bun run markas --help
 ```
 
 ## Architecture
 
 - `server/` — Bun HTTP server: static files from `dist/` plus read-only `/api/health` and `/api/snapshot`.
 - `lib/` — shared domain logic and the libSQL client (`@libsql/client`).
-- `cli/` — `ruang`; writes straight to Turso. No API dependency.
+- `cli/` — `markas`; writes straight to Turso. No API dependency.
 - `src/` — Svelte 5 mobile-first UI; the 3D office and Three.js are lazily loaded so the entry bundle
   stays small.
-- `db/schema.sql` — schema applied by `ruang init` and on server start.
+- `db/schema.sql` — schema applied by `markas init` and on server start.

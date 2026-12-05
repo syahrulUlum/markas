@@ -1,5 +1,5 @@
 {
-  "name": "ruang-v2",
+  "name": "markas",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "start": "bun server/index.ts",
     "test": "bun test",
     "test:e2e": "playwright test",
-    "ruang": "bun cli/index.ts",
+    "markas": "bun cli/index.ts",
     "seed": "bun scripts/seed.ts"
   },
   "dependencies": {

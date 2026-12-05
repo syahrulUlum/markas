@@ -43,7 +43,7 @@ test('claim refuses a task held by someone else and self-dependency fails', asyn
 })
 
 test('concurrent claims from two clients: exactly one wins', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ruang-claim-'))
+  const dir = mkdtempSync(join(tmpdir(), 'markas-claim-'))
   const url = `file:${join(dir, 'test.db').replaceAll('\\', '/')}`
   const first = createDb(url)
   const second = createDb(url)
