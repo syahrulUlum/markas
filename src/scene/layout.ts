@@ -20,8 +20,10 @@ export const ROOM_DEPTH = 8
 export const CHAIR_Z = 0.92
 export const DESK_WIDTH = 1
 export const DESK_DEPTH = 0.74
+// The stored room id stays "markas" for existing rows; the UI calls it Direksi.
 export const ORCHESTRATOR_ROOM = 'markas'
-export const ORCHESTRATOR_HOME = { x: 0, z: 5.55 }
+export const ORCHESTRATOR_HOME = { x: 0, z: 3.7 }
+export const ORCHESTRATOR_DESK = { x: 0, z: 2.98, halfWidth: 1.45, halfDepth: 0.5 }
 
 // Two clean desk rows keep a central aisle and a front aisle free for walking.
 // Seats alternate rows so a handful of agents still use the full room.

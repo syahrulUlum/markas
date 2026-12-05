@@ -51,7 +51,7 @@
   }
 
   function roomLabel(room: Room): string {
-    if (room === 'markas') return 'Markas'
+    if (room === 'markas') return 'Direksi'
     return ROOMS.find((entry) => entry.id === room)?.label ?? room
   }
 
@@ -112,7 +112,7 @@
         onclick={() => (roomFilter = 'markas')}
       >
         <span class="room-dot" style="--c:#f2b134"></span>
-        Markas
+        Direksi
       </button>
     {/if}
   </div>

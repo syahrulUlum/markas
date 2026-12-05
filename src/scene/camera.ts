@@ -54,10 +54,10 @@ export function clampPanTarget(x: number, y: number, z: number): { x: number; y:
 export function roomPreset(mode: Room | 'all'): CameraPreset {
   if (mode === ORCHESTRATOR_ROOM) {
     return {
-      target: { x: 0, y: 0.8, z: 4.8 },
-      offset: { x: 11, y: 10.5, z: 11 },
-      width: 11.2,
-      height: 11.2,
+      target: { x: 0, y: 0.8, z: 3.1 },
+      offset: { x: 12, y: 11.55, z: 11.75 },
+      width: 9.8,
+      height: 11.4,
     }
   }
   const room = mode === 'all' ? null : ROOMS.find((candidate) => candidate.id === mode)

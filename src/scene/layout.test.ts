@@ -73,7 +73,7 @@ test('deskViews uses task titles, truncates long ones, and never includes the or
   expect(deskViews(snapshot, 'bizdev').some((entry) => entry.isOrchestrator)).toBe(false)
 })
 
-test('orchestratorView places the boss in the neutral Markas HQ', () => {
+test('orchestratorView places the boss in the Direksi post', () => {
   const snapshot = {
     agents: [
       {
