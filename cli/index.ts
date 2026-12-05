@@ -21,26 +21,26 @@ const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done', 'blocked
 
 const USAGE = `Markas CLI
 
-  ruang init
-  ruang export
-  ruang import <file>
-  ruang agent register --name <name> [--role <role>] [--harness <harness>]
+  markas init
+  markas export
+  markas import <file>
+  markas agent register --name <name> [--role <role>] [--harness <harness>]
                        [--room ${ROOM_LIST}] [--color #rrggbb]
                        [--orchestrator] [--seat <n>]
-  ruang agent status <name> <working|reviewing|idle|blocked|offline> [--task <id>]
-  ruang agent list [--json]
-  ruang task add <title> [--desc <text>] [--assignee <name>] [--priority <n>]
+  markas agent status <name> <working|reviewing|idle|blocked|offline> [--task <id>]
+  markas agent list [--json]
+  markas task add <title> [--desc <text>] [--assignee <name>] [--priority <n>]
                        [--due "YYYY-MM-DD HH:mm"] [--created-by <name>]
-  ruang task assign <id> <agent> [--by <agent>]
-  ruang task claim <id> --agent <name>
-  ruang task status <id> <todo|doing|review|done|blocked>
-  ruang task dep <id> <id>
-  ruang task list [--agent <name>] [--status <status>] [--json]
-  ruang cal add <title> --start "YYYY-MM-DD HH:mm" [--end "YYYY-MM-DD HH:mm"]
+  markas task assign <id> <agent> [--by <agent>]
+  markas task claim <id> --agent <name>
+  markas task status <id> <todo|doing|review|done|blocked>
+  markas task dep <id> <id>
+  markas task list [--agent <name>] [--status <status>] [--json]
+  markas cal add <title> --start "YYYY-MM-DD HH:mm" [--end "YYYY-MM-DD HH:mm"]
                   [--agent <name>] [--task <id>] [--kind <kind>] [--notes <text>]
-  ruang cal list [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json]
-  ruang note "<message>" [--agent <name>] [--task <id>]
-  ruang --help`
+  markas cal list [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json]
+  markas note "<message>" [--agent <name>] [--task <id>]
+  markas --help`
 
 function need(value: string | undefined, usage: string): string {
   if (value === undefined || value === '') throw new Error(usage)
@@ -77,7 +77,7 @@ async function importFile(db: Db, path: string): Promise<void> {
 
 async function agentCommand(db: Db, sub: string | undefined, rest: string[], flags: Flags): Promise<void> {
   if (sub === 'register') {
-    const usage = `Pemakaian: ruang agent register --name <name> [--role <role>] [--harness <harness>] [--room ${ROOM_LIST}] [--color #rrggbb] [--orchestrator] [--seat <n>]`
+    const usage = `Pemakaian: markas agent register --name <name> [--role <role>] [--harness <harness>] [--room ${ROOM_LIST}] [--color #rrggbb] [--orchestrator] [--seat <n>]`
     const name = need(stringFlag(flags, 'name'), usage)
     const room = stringFlag(flags, 'room')
     if (room !== undefined && !ROOM_IDS.includes(room)) throw new Error(`Room tidak dikenal: ${room}`)
@@ -96,7 +96,7 @@ async function agentCommand(db: Db, sub: string | undefined, rest: string[], fla
 
   if (sub === 'status') {
     const usage =
-      'Pemakaian: ruang agent status <name> <working|reviewing|idle|blocked|offline> [--task <id>]'
+      'Pemakaian: markas agent status <name> <working|reviewing|idle|blocked|offline> [--task <id>]'
     const name = need(rest[0], usage)
     const status = need(rest[1], usage) as AgentStatus
     const agent = await setAgentStatus(db, name, status, stringFlag(flags, 'task'))
@@ -123,13 +123,13 @@ async function agentCommand(db: Db, sub: string | undefined, rest: string[], fla
     return
   }
 
-  throw new Error('Pemakaian: ruang agent register|status|list')
+  throw new Error('Pemakaian: markas agent register|status|list')
 }
 
 async function taskCommand(db: Db, sub: string | undefined, rest: string[], flags: Flags): Promise<void> {
   if (sub === 'add') {
     const usage =
-      'Pemakaian: ruang task add <title> [--desc <text>] [--assignee <name>] [--priority <n>] [--due "YYYY-MM-DD HH:mm"] [--created-by <name>]'
+      'Pemakaian: markas task add <title> [--desc <text>] [--assignee <name>] [--priority <n>] [--due "YYYY-MM-DD HH:mm"] [--created-by <name>]'
     const title = need(rest[0], usage)
     const task = await addTask(db, {
       title,
@@ -144,7 +144,7 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
   }
 
   if (sub === 'assign') {
-    const usage = 'Pemakaian: ruang task assign <id> <agent> [--by <agent>]'
+    const usage = 'Pemakaian: markas task assign <id> <agent> [--by <agent>]'
     const taskRef = need(rest[0], usage)
     const agentName = need(rest[1], usage)
     const task = await assignTask(db, taskRef, agentName, stringFlag(flags, 'by'))
@@ -153,7 +153,7 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
   }
 
   if (sub === 'claim') {
-    const usage = 'Pemakaian: ruang task claim <id> --agent <name>'
+    const usage = 'Pemakaian: markas task claim <id> --agent <name>'
     const taskRef = need(rest[0], usage)
     const agentName = need(stringFlag(flags, 'agent'), usage)
     const { task, warnings } = await claimTask(db, taskRef, agentName)
@@ -163,7 +163,7 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
   }
 
   if (sub === 'status') {
-    const usage = 'Pemakaian: ruang task status <id> <todo|doing|review|done|blocked>'
+    const usage = 'Pemakaian: markas task status <id> <todo|doing|review|done|blocked>'
     const taskRef = need(rest[0], usage)
     const status = need(rest[1], usage) as TaskStatus
     const task = await setTaskStatus(db, taskRef, status)
@@ -172,7 +172,7 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
   }
 
   if (sub === 'dep') {
-    const usage = 'Pemakaian: ruang task dep <id> <id>'
+    const usage = 'Pemakaian: markas task dep <id> <id>'
     const taskRef = need(rest[0], usage)
     const dependsOnRef = need(rest[1], usage)
     await addDependency(db, taskRef, dependsOnRef)
@@ -205,13 +205,13 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
     return
   }
 
-  throw new Error('Pemakaian: ruang task add|assign|claim|status|dep|list')
+  throw new Error('Pemakaian: markas task add|assign|claim|status|dep|list')
 }
 
 async function calCommand(db: Db, sub: string | undefined, rest: string[], flags: Flags): Promise<void> {
   if (sub === 'add') {
     const usage =
-      'Pemakaian: ruang cal add <title> --start "YYYY-MM-DD HH:mm" [--end "YYYY-MM-DD HH:mm"] [--agent <name>] [--task <id>] [--kind <kind>] [--notes <text>]'
+      'Pemakaian: markas cal add <title> --start "YYYY-MM-DD HH:mm" [--end "YYYY-MM-DD HH:mm"] [--agent <name>] [--task <id>] [--kind <kind>] [--notes <text>]'
     const title = need(rest[0], usage)
     const startAt = need(stringFlag(flags, 'start'), usage)
     const event = await addCalendarEvent(db, {
@@ -249,7 +249,7 @@ async function calCommand(db: Db, sub: string | undefined, rest: string[], flags
     return
   }
 
-  throw new Error('Pemakaian: ruang cal add|list')
+  throw new Error('Pemakaian: markas cal add|list')
 }
 
 async function dispatch(db: Db, words: string[], flags: Flags): Promise<void> {
@@ -263,7 +263,7 @@ async function dispatch(db: Db, words: string[], flags: Flags): Promise<void> {
       return
 
     case 'import': {
-      const path = need(words[1], 'Pemakaian: ruang import <file>')
+      const path = need(words[1], 'Pemakaian: markas import <file>')
       await importFile(db, path)
       console.log('Backup diimpor.')
       return
@@ -282,7 +282,7 @@ async function dispatch(db: Db, words: string[], flags: Flags): Promise<void> {
       return
 
     case 'note': {
-      const usage = 'Pemakaian: ruang note "<message>" [--agent <name>] [--task <id>]'
+      const usage = 'Pemakaian: markas note "<message>" [--agent <name>] [--task <id>]'
       const message = need(words[1], usage)
       const event = await addNote(db, message, {
         agent: stringFlag(flags, 'agent'),

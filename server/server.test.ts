@@ -30,19 +30,19 @@ test('serves health and snapshot without secrets', async () => {
 
 test('serves the dist index with SPA fallback and static assets', async () => {
   await withTestDb(async (db) => {
-    const root = mkdtempSync(join(tmpdir(), 'ruang-dist-'))
+    const root = mkdtempSync(join(tmpdir(), 'markas-dist-'))
     const distDir = join(root, 'dist')
     mkdirSync(distDir)
-    writeFileSync(join(distDir, 'index.html'), '<html>ruang</html>')
-    writeFileSync(join(distDir, 'app.js'), 'console.log("ruang")')
+    writeFileSync(join(distDir, 'index.html'), '<html>markas</html>')
+    writeFileSync(join(distDir, 'app.js'), 'console.log("markas")')
     writeFileSync(join(root, 'secret.txt'), 'TOPSECRET')
     const { server, url } = createServer({ db, port: 0, distDir })
     try {
-      expect(await (await fetch(`${url}/`)).text()).toBe('<html>ruang</html>')
-      expect(await (await fetch(`${url}/tugas`)).text()).toBe('<html>ruang</html>')
+      expect(await (await fetch(`${url}/`)).text()).toBe('<html>markas</html>')
+      expect(await (await fetch(`${url}/tugas`)).text()).toBe('<html>markas</html>')
       const asset = await fetch(`${url}/app.js`)
       expect(asset.status).toBe(200)
-      expect(await asset.text()).toBe('console.log("ruang")')
+      expect(await asset.text()).toBe('console.log("markas")')
 
       const traversal = await fetch(`${url}/%2e%2e%2fsecret.txt`)
       expect(traversal.status).toBe(404)

@@ -9,4 +9,4 @@ const { url } = createServer({
   port: Number(process.env.PORT) || 3001,
   hostname: process.env.HOST ?? '127.0.0.1',
 })
-console.log(`Ruang listening on ${url}`)
+console.log(`Markas listening on ${url}`)
