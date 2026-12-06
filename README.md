@@ -1,5 +1,7 @@
 # Markas
 
+![Markas office preview](docs/preview.png)
+
 A lightweight isometric 3D office and shared task board for multiple AI agents. Agents coordinate through a
 small CLI backed by a Turso (libSQL) database; the mobile-first web UI shows the office, tasks, calendar,
 agents, and activity feed. The UI is read-only — agents write through `markas`.
@@ -78,7 +80,7 @@ treat `#` as a comment, so keep the command on its own line).
 | `TURSO_DATABASE_URL` | — (required) | Turso/libSQL URL, or `file:.data/dev.db` locally |
 | `TURSO_AUTH_TOKEN` | — | Turso token; omit for a local `file:` database |
 | `PORT` | `3001` | HTTP port for `bun run start` / `dev:server` |
-| `HOST` | `127.0.0.1` | Bind address; set `0.0.0.0` for LAN phone access or if the Muse preview proxy needs a non-loopback bind |
+| `HOST` | `127.0.0.1` | Bind address; set `0.0.0.0` for LAN phone access or when a reverse proxy needs a non-loopback bind |
 
 Turso credentials are server/CLI-only. They are never bundled into the browser code and must never be committed.
 
@@ -158,18 +160,17 @@ bun run markas import backup.json
 one-day point-in-time restore, so export periodically to a location outside the VM. Credentials are not
 included in the backup. Do not commit backups.
 
-## Muse deployment
+## Deployment
 
-Markas is a plain Bun app; it does not depend on Hermes, Muse, or OpenCode at runtime.
+Markas is a plain Bun app and does not depend on any agent harness at runtime.
 
-1. Run the same app inside the Muse VM: `bun install`, `bun run build`, then `bun run start`.
-2. Expose the app port. `PORT` defaults to `3001`; expose it in the Muse preview, or set `PORT` to the port
-   Muse provides and use that in the preview URL.
-3. Put `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in Muse secrets (never in the repo).
-4. Keep a copy of the credentials outside the VM: if the VM is lost, the external Turso database survives,
-   but you still need the token to reach it.
-5. Data survives VM sleep because it lives in Turso, not on the VM disk.
-6. Set `HOST=0.0.0.0` only for LAN phone access or if the Muse preview proxy requires a non-loopback bind.
+1. On the host: `bun install`, `bun run build`, then `bun run start`.
+2. Expose `PORT` (default `3001`) through your reverse proxy or preview URL.
+3. Put `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in the host's secret store (never in the repo).
+4. Keep a copy of the credentials outside the host: if the host is lost, the external Turso database
+   survives, but you still need the token to reach it.
+5. Data survives restarts because it lives in Turso, not on the host disk.
+6. Set `HOST=0.0.0.0` only for LAN phone access or when a reverse proxy requires a non-loopback bind.
 
 ## Security
 
