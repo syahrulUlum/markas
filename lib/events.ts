@@ -1,7 +1,6 @@
 import type { Row } from '@libsql/client'
 import { getAgentByName, touchAgent } from './agents.ts'
 import type { Db } from './db.ts'
-import { resolveOne } from './ids.ts'
 import type { ActivityEvent } from './types.ts'
 
 export interface RecordEventInput {
@@ -53,11 +52,22 @@ export async function listEvents(db: Db, limit = 50): Promise<ActivityEvent[]> {
 }
 
 // Events must not import tasks.ts (tasks.ts imports this module), so task refs
-// resolve against a local id-only projection.
+// resolve here with the same exact-then-prefix rules.
 async function resolveTaskId(db: Db, ref: string): Promise<string> {
-  const result = await db.execute('SELECT id FROM tasks')
-  const tasks = result.rows.map((row) => ({ id: String(row.id) }))
-  return resolveOne(tasks, ref, 'task').id
+  const needle = ref.trim().toLowerCase()
+  if (needle === '') throw new Error(`Unknown task: ${ref}`)
+
+  const exact = await db.execute({ sql: 'SELECT id FROM tasks WHERE id = ? LIMIT 1', args: [needle] })
+  if (exact.rows[0]) return String(exact.rows[0].id)
+
+  const pattern = `${needle.replace(/[\\%_]/g, '\\$&')}%`
+  const matches = await db.execute({
+    sql: "SELECT id FROM tasks WHERE id LIKE ? ESCAPE '\\' LIMIT 2",
+    args: [pattern],
+  })
+  if (matches.rows.length === 0) throw new Error(`Unknown task: ${ref}`)
+  if (matches.rows.length > 1) throw new Error(`Ambiguous task: ${ref}`)
+  return String(matches.rows[0].id)
 }
 
 export async function addNote(db: Db, message: string, opts: NoteOptions = {}): Promise<ActivityEvent> {

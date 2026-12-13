@@ -39,7 +39,3 @@ export const ROOM_IDS: string[] = ROOMS.map((room) => room.id)
 export function isValidRoomSlug(room: string): boolean {
   return ROOM_SLUG_PATTERN.test(room)
 }
-
-export function getRoom(id: string): RoomDefinition | undefined {
-  return ROOMS.find((room) => room.id === id)
-}

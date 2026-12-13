@@ -13,11 +13,33 @@ import { addNote } from '../lib/events.ts'
 import { exportAll, importAll, type Backup } from '../lib/backup.ts'
 import type { AgentStatus, Room, TaskStatus } from '../lib/types.ts'
 import { ROOM_IDS } from '../lib/rooms.ts'
-import { intFlag, parseArgs, stringFlag, type Flags } from './parse.ts'
+import { assertFlags, intFlag, parseArgs, stringFlag, type Flags } from './parse.ts'
 import { humanTime } from './format.ts'
 
 const ROOM_LIST = ROOM_IDS.join('|')
 const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done', 'blocked']
+
+const COMMAND_FLAGS: Record<string, string[]> = {
+  init: [],
+  export: [],
+  import: [],
+  'agent register': ['name', 'role', 'harness', 'room', 'color', 'orchestrator', 'seat'],
+  'agent status': ['task'],
+  'agent list': [],
+  'task add': ['desc', 'assignee', 'priority', 'due', 'created-by'],
+  'task assign': ['by'],
+  'task claim': ['agent'],
+  'task status': [],
+  'task dep': [],
+  'task list': ['agent', 'status'],
+  'cal add': ['start', 'end', 'agent', 'task', 'kind', 'notes'],
+  'cal list': ['from', 'to'],
+  note: ['agent', 'task'],
+}
+
+function commandKey(words: string[]): string {
+  return ['agent', 'task', 'cal'].includes(words[0]) ? `${words[0]} ${words[1] ?? ''}` : words[0]
+}
 
 const USAGE = `Markas CLI
 
@@ -311,6 +333,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
 
   let db: Db | undefined
   try {
+    const allowedFlags = COMMAND_FLAGS[commandKey(words)]
+    if (allowedFlags) assertFlags(flags, allowedFlags)
     db = createDb()
     await migrate(db)
     await dispatch(db, words, flags)

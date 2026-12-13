@@ -2,7 +2,7 @@ import type { Row } from '@libsql/client'
 import { getAgentByName, touchAgent } from './agents.ts'
 import type { Db } from './db.ts'
 import { newId } from './ids.ts'
-import { getTask } from './tasks.ts'
+import { resolveTask } from './tasks.ts'
 import { parseJakarta } from './time.ts'
 import type { CalendarEvent } from './types.ts'
 
@@ -50,7 +50,7 @@ export async function addCalendarEvent(db: Db, input: AddCalendarEventInput): Pr
   if (endAt !== null && endAt <= startAt) throw new Error('endAt must be after startAt')
 
   const agent = input.agent === undefined ? undefined : await getAgentByName(db, input.agent)
-  const task = input.task === undefined ? undefined : await getTask(db, input.task)
+  const task = input.task === undefined ? undefined : await resolveTask(db, input.task)
 
   const event: CalendarEvent = {
     id: newId(),

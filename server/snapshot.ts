@@ -16,21 +16,13 @@ export async function getSnapshot(db: Db, now = new Date()): Promise<Snapshot> {
 
   const [agents, tasks, calendar, events] = await Promise.all([
     listAgents(db, now),
-    listTasks(db),
+    listTasks(db, { doneLimit: DONE_LIMIT }),
     listCalendarEvents(db, { from: jakartaDayKey(from.toISOString()), to: jakartaDayKey(to.toISOString()) }),
     listEvents(db, EVENT_LIMIT),
   ])
-
-  const visibleTasks = [
-    ...tasks.filter((task) => task.status !== 'done'),
-    ...tasks
-      .filter((task) => task.status === 'done')
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, DONE_LIMIT),
-  ]
-  const dependencies: Dependency[] = visibleTasks.flatMap((task) =>
+  const dependencies: Dependency[] = tasks.flatMap((task) =>
     task.dependsOn.map((dependsOn) => ({ taskId: task.id, dependsOn })),
   )
 
-  return { agents, tasks: visibleTasks, dependencies, calendar, events, fetchedAt: now.toISOString() }
+  return { agents, tasks, dependencies, calendar, events, fetchedAt: now.toISOString() }
 }

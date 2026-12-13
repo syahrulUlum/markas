@@ -10,13 +10,46 @@
 
   let { open, title, onclose, children }: Props = $props()
   let closeButton = $state<HTMLButtonElement | null>(null)
+  let sheet = $state<HTMLDivElement | null>(null)
+  let opener: HTMLElement | null = null
 
   $effect(() => {
-    if (open) closeButton?.focus()
+    if (!open) return
+    if (opener === null) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
+    closeButton?.focus()
+  })
+
+  $effect(() => {
+    if (open) return
+    opener?.focus()
+    opener = null
   })
 
   function onKeydown(event: KeyboardEvent): void {
-    if (open && event.key === 'Escape') onclose()
+    if (!open) return
+    if (event.key === 'Escape') {
+      onclose()
+      return
+    }
+    if (event.key !== 'Tab' || !sheet) return
+
+    const focusables = [
+      ...sheet.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ]
+    const first = focusables[0]
+    const last = focusables.at(-1)
+    if (!first || !last) return
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
   }
 </script>
 
@@ -25,7 +58,7 @@
 {#if open}
   <div class="overlay">
     <button type="button" class="backdrop" tabindex="-1" aria-label="Tutup" onclick={onclose}></button>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label={title}>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label={title} bind:this={sheet}>
       <span class="handle" aria-hidden="true"></span>
       <header class="head">
         <h2>{title}</h2>

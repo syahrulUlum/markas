@@ -2,7 +2,7 @@ import type { Row } from '@libsql/client'
 import { getAgentByName, setAgentStatus, touchAgent } from './agents.ts'
 import type { Db } from './db.ts'
 import { recordEvent } from './events.ts'
-import { newId, resolveOne } from './ids.ts'
+import { newId } from './ids.ts'
 import { parseJakarta } from './time.ts'
 import type { Task, TaskStatus } from './types.ts'
 
@@ -20,6 +20,7 @@ export interface AddTaskInput {
 export interface TaskFilter {
   agent?: string
   status?: TaskStatus
+  doneLimit?: number
 }
 
 export interface ClaimResult {
@@ -52,18 +53,25 @@ async function dependsOnFor(db: Db, taskId: string): Promise<string[]> {
 }
 
 async function resolveTaskRow(db: Db, taskRef: string): Promise<Row> {
-  const result = await db.execute('SELECT * FROM tasks')
-  const rows = result.rows.map((row) => ({ id: String(row.id), row }))
-  return resolveOne(rows, taskRef, 'task').row
+  const needle = taskRef.trim().toLowerCase()
+  if (needle === '') throw new Error(`Unknown task: ${taskRef}`)
+
+  const exact = await db.execute({ sql: 'SELECT * FROM tasks WHERE id = ? LIMIT 1', args: [needle] })
+  if (exact.rows[0]) return exact.rows[0]
+
+  const pattern = `${needle.replace(/[\\%_]/g, '\\$&')}%`
+  const matches = await db.execute({
+    sql: "SELECT * FROM tasks WHERE id LIKE ? ESCAPE '\\' LIMIT 2",
+    args: [pattern],
+  })
+  if (matches.rows.length === 0) throw new Error(`Unknown task: ${taskRef}`)
+  if (matches.rows.length > 1) throw new Error(`Ambiguous task: ${taskRef}`)
+  return matches.rows[0]
 }
 
 export async function resolveTask(db: Db, taskRef: string): Promise<Task> {
   const row = await resolveTaskRow(db, taskRef)
   return toTask(row, await dependsOnFor(db, String(row.id)))
-}
-
-export async function getTask(db: Db, taskRef: string): Promise<Task> {
-  return resolveTask(db, taskRef)
 }
 
 export async function addTask(db: Db, input: AddTaskInput): Promise<Task> {
@@ -93,10 +101,9 @@ export async function addTask(db: Db, input: AddTaskInput): Promise<Task> {
       now,
     ],
   })
-  if (assignee) await touchAgent(db, assignee.name)
   if (createdBy) await touchAgent(db, createdBy.name)
   await recordEvent(db, { type: 'create', message: 'Tugas dibuat', taskId: id, agentId: createdBy?.id })
-  return getTask(db, id)
+  return resolveTask(db, id)
 }
 
 export async function assignTask(
@@ -113,7 +120,6 @@ export async function assignTask(
     sql: 'UPDATE tasks SET assignee = ?, updated_at = ? WHERE id = ?',
     args: [agent.id, new Date().toISOString(), task.id],
   })
-  await touchAgent(db, agent.name)
   if (actor) await touchAgent(db, actor.name)
   await recordEvent(db, {
     type: 'assign',
@@ -121,7 +127,7 @@ export async function assignTask(
     taskId: task.id,
     agentId: actor?.id,
   })
-  return getTask(db, task.id)
+  return resolveTask(db, task.id)
 }
 
 async function agentNameById(db: Db, agentId: string): Promise<string> {
@@ -165,7 +171,7 @@ export async function claimTask(db: Db, taskRef: string, agentName: string): Pro
     taskId: task.id,
     agentId: agent.id,
   })
-  return { task: await getTask(db, task.id), warnings }
+  return { task: await resolveTask(db, task.id), warnings }
 }
 
 export async function setTaskStatus(db: Db, taskRef: string, status: TaskStatus): Promise<Task> {
@@ -176,13 +182,23 @@ export async function setTaskStatus(db: Db, taskRef: string, status: TaskStatus)
     args: [status, new Date().toISOString(), task.id],
   })
   await recordEvent(db, { type: 'status', message: `Status → ${status}`, taskId: task.id })
-  return getTask(db, task.id)
+  return resolveTask(db, task.id)
 }
 
 export async function addDependency(db: Db, taskRef: string, dependsOnRef: string): Promise<void> {
   const task = await resolveTask(db, taskRef)
   const dependsOn = await resolveTask(db, dependsOnRef)
   if (task.id === dependsOn.id) throw new Error('A task cannot depend on itself')
+  const cycle = await db.execute({
+    sql: `WITH RECURSIVE chain(id) AS (
+            SELECT depends_on FROM task_dependencies WHERE task_id = ?
+            UNION
+            SELECT d.depends_on FROM task_dependencies d JOIN chain c ON d.task_id = c.id
+          )
+          SELECT 1 FROM chain WHERE id = ? LIMIT 1`,
+    args: [dependsOn.id, task.id],
+  })
+  if (cycle.rows.length > 0) throw new Error('Dependency cycle')
   await db.execute({
     sql: 'INSERT OR IGNORE INTO task_dependencies (task_id, depends_on) VALUES (?, ?)',
     args: [task.id, dependsOn.id],
@@ -203,7 +219,22 @@ export async function listTasks(db: Db, filter: TaskFilter = {}): Promise<Task[]
     args.push(filter.status)
   }
   const where = clauses.length === 0 ? '' : ` WHERE ${clauses.join(' AND ')}`
-  const result = await db.execute({ sql: `SELECT * FROM tasks${where}`, args })
+
+  let rows: Row[]
+  if (filter.doneLimit === undefined || filter.status !== undefined) {
+    rows = (await db.execute({ sql: `SELECT * FROM tasks${where}`, args })).rows
+  } else {
+    const openWhere = clauses.length === 0 ? " WHERE status <> 'done'" : ` WHERE ${[...clauses, "status <> 'done'"].join(' AND ')}`
+    const doneWhere = clauses.length === 0 ? " WHERE status = 'done'" : ` WHERE ${[...clauses, "status = 'done'"].join(' AND ')}`
+    const [openResult, doneResult] = await Promise.all([
+      db.execute({ sql: `SELECT * FROM tasks${openWhere}`, args }),
+      db.execute({
+        sql: `SELECT * FROM tasks${doneWhere} ORDER BY updated_at DESC LIMIT ?`,
+        args: [...args, filter.doneLimit],
+      }),
+    ])
+    rows = [...openResult.rows, ...doneResult.rows]
+  }
 
   const depsResult = await db.execute(
     'SELECT task_id, depends_on FROM task_dependencies ORDER BY task_id, depends_on',
@@ -214,7 +245,7 @@ export async function listTasks(db: Db, filter: TaskFilter = {}): Promise<Task[]
     deps.set(key, [...(deps.get(key) ?? []), String(row.depends_on)])
   }
 
-  const tasks = result.rows.map((row) => toTask(row, deps.get(String(row.id)) ?? []))
+  const tasks = rows.map((row) => toTask(row, deps.get(String(row.id)) ?? []))
   const open = tasks.filter((task) => task.status !== 'done')
   const done = tasks.filter((task) => task.status === 'done')
   open.sort((a, b) => b.priority - a.priority || a.createdAt.localeCompare(b.createdAt))

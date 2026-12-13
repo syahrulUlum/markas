@@ -74,6 +74,29 @@ const TABLES: TableSpec[] = [
   },
 ]
 
+const DATE_COLUMNS: Record<BackupTable, string[]> = {
+  agents: ['last_seen_at', 'created_at'],
+  tasks: ['due_at', 'created_at', 'updated_at'],
+  task_dependencies: [],
+  calendar_events: ['start_at', 'end_at'],
+  events: ['created_at'],
+}
+
+function assertValidBackup(backup: Backup): void {
+  for (const { table } of TABLES) {
+    if (!Array.isArray(backup[table])) throw new Error(`Backup ${table} must be an array`)
+    for (const [index, row] of backup[table].entries()) {
+      for (const column of DATE_COLUMNS[table]) {
+        const value = row[column]
+        if (value === null || value === undefined) continue
+        if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+          throw new Error(`Backup ${table}[${index}].${column} is not a valid date`)
+        }
+      }
+    }
+  }
+}
+
 export async function exportAll(db: Db): Promise<Backup> {
   // One read transaction keeps the five tables a consistent snapshot.
   const results = await db.batch(
@@ -113,6 +136,7 @@ async function assertNoAgentNameConflicts(db: Db, agents: RawRow[]): Promise<voi
 
 export async function importAll(db: Db, backup: Backup): Promise<void> {
   if (backup.version !== 1) throw new Error('Unsupported backup version')
+  assertValidBackup(backup)
   // Upsert by id only; a name clash on a different id would otherwise fail mid-batch.
   await assertNoAgentNameConflicts(db, backup.agents)
 

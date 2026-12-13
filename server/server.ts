@@ -37,11 +37,21 @@ export function createServer(options: CreateServerOptions): { server: Server<und
     }
     if (requested !== root) {
       const file = Bun.file(requested)
-      if (await file.exists()) return new Response(file)
+      if (await file.exists()) {
+        const headers = decoded.startsWith('/assets/')
+          ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
+          : undefined
+        return new Response(file, headers === undefined ? undefined : { headers })
+      }
+      if (/\.[a-z0-9]+$/i.test(decoded)) {
+        return Response.json({ error: 'Not found' }, { status: 404 })
+      }
     }
 
     const index = Bun.file(join(root, 'index.html'))
-    if (await index.exists()) return new Response(index)
+    if (await index.exists()) {
+      return new Response(index, { headers: { 'Cache-Control': 'no-cache' } })
+    }
     return Response.json({ error: 'Not found' }, { status: 404 })
   }
 

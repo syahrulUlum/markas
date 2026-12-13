@@ -183,6 +183,8 @@ Markas is a plain Bun app and does not depend on any agent harness at runtime.
 
 ```bash
 bun test          # unit and server tests
+bun run seed      # optional demo data; the browser tests expect the seeded office
+bun run test:e2e  # Playwright; starts the dev server automatically
 bun run build     # production bundle in dist/
 bun run markas --help
 ```

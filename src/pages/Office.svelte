@@ -334,7 +334,7 @@
             label={statusLabel(selected.online ? selected.status : 'offline')}
             tone={statusTone(selected.online ? selected.status : 'offline')}
           />
-          <Badge label={roomLabel(selected.room)} tone="neutral" />
+          <Badge label={roomLabel(selected.isOrchestrator ? ORCHESTRATOR_ROOM : selected.room)} tone="neutral" />
           {#if selected.isOrchestrator}
             <Badge label="Orchestrator" tone="good" />
           {/if}

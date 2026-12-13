@@ -17,7 +17,13 @@
 
   const orderedAgents = $derived(
     [...snapshot.agents]
-      .filter((agent) => roomFilter === 'all' || agent.room === roomFilter)
+      .filter((agent) =>
+        roomFilter === 'all'
+          ? true
+          : roomFilter === 'markas'
+            ? agent.isOrchestrator
+            : agent.room === roomFilter && !agent.isOrchestrator,
+      )
       .sort((a, b) => {
         if (a.isOrchestrator !== b.isOrchestrator) return a.isOrchestrator ? -1 : 1
         if (a.online !== b.online) return a.online ? -1 : 1
@@ -50,14 +56,14 @@
     return agent.lastSeenAt ? relativeTime(agent.lastSeenAt) : 'Belum pernah'
   }
 
-  function roomLabel(room: Room): string {
-    if (room === 'markas') return 'Direksi'
-    return ROOMS.find((entry) => entry.id === room)?.label ?? room
+  function roomLabel(agent: Agent): string {
+    if (agent.isOrchestrator) return 'Direksi'
+    return ROOMS.find((entry) => entry.id === agent.room)?.label ?? agent.room
   }
 
-  function roomColor(room: Room): string {
-    if (room === 'markas') return '#f2b134'
-    return ROOMS.find((entry) => entry.id === room)?.rug ?? '#686077'
+  function roomColor(agent: Agent): string {
+    if (agent.isOrchestrator) return '#f2b134'
+    return ROOMS.find((entry) => entry.id === agent.room)?.rug ?? '#686077'
   }
 
   function statusTone(status: AgentStatus): 'good' | 'info' | 'warn' | 'danger' | 'neutral' {
@@ -154,8 +160,8 @@
                 <span>{agent.role || 'Anggota tim'}</span>
                 <span class="sep">·</span>
                 <span class="room-tag">
-                  <span class="room-dot sm" style={`--c:${roomColor(agent.room)}`}></span>
-                  {roomLabel(agent.room)}
+                  <span class="room-dot sm" style={`--c:${roomColor(agent)}`}></span>
+                  {roomLabel(agent)}
                 </span>
               </span>
             </div>
@@ -199,7 +205,7 @@
         <p class="sheet-role">{selected.role || 'Anggota tim'}</p>
         <div class="foot-badges">
           <Badge label={statusLabel(displayStatus(selected))} tone={statusTone(displayStatus(selected))} />
-          <Badge label={roomLabel(selected.room)} tone="neutral" />
+          <Badge label={roomLabel(selected)} tone="neutral" />
           {#if selected.isOrchestrator}
             <Badge label="Orchestrator" tone="good" />
           {/if}

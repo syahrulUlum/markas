@@ -8,6 +8,7 @@
   import Tasks from './pages/Tasks.svelte'
   import { SnapshotPoll } from './lib/poll.svelte.ts'
   import { PAGES, hashFor, pageFromHash, type Page } from './lib/routes.ts'
+  import { agendaSummary } from './lib/calendar.ts'
   import { formatJakarta } from '../lib/time.ts'
 
   const labels: Record<Page, string> = {
@@ -60,9 +61,17 @@
         return { title: 'Tugas', sub: 'Alur kerja dan prioritas seluruh tim', kpis }
       }
       case 'kalender': {
+        const summary = agendaSummary(
+          poll.data.calendar,
+          poll.data.tasks,
+          new Date(poll.data.fetchedAt),
+        )
         const kpis: PageKpi[] = [
-          { value: poll.data.calendar.length, label: 'agenda' },
-          { value: poll.data.tasks.filter((t) => t.dueAt && t.status !== 'done').length, label: 'tenggat' },
+          { value: summary.agenda, label: 'agenda' },
+          { value: summary.due, label: 'tenggat' },
+          ...(summary.overdue > 0
+            ? [{ value: summary.overdue, label: 'terlambat', tone: 'warn' as const }]
+            : []),
         ]
         return { title: 'Kalender', sub: 'Agenda dan tenggat tujuh hari ke depan', kpis }
       }
