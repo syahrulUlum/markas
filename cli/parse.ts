@@ -34,8 +34,18 @@ export function parseArgs(argv: string[]): ParsedArgs {
   return { words, flags }
 }
 
+const GLOBAL_FLAGS = new Set(['json', 'help'])
+
+export function assertFlags(flags: Flags, allowed: string[]): void {
+  const allowedFlags = new Set([...allowed, ...GLOBAL_FLAGS])
+  for (const key of Object.keys(flags)) {
+    if (!allowedFlags.has(key)) throw new Error(`Flag tidak dikenal: --${key}`)
+  }
+}
+
 export function stringFlag(flags: Flags, key: string): string | undefined {
   const value = flags[key]
+  if (value === true) throw new Error(`--${key} butuh nilai.`)
   return typeof value === 'string' ? value : undefined
 }
 

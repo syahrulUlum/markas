@@ -3,7 +3,7 @@
   import { formatJakarta, jakartaDayKey } from '../../lib/time.ts'
   import Badge from '../components/Badge.svelte'
   import BottomSheet from '../components/BottomSheet.svelte'
-  import { agendaDays, startOfWeekJakarta, weekDays } from '../lib/calendar.ts'
+  import { agendaDays, startOfWeekJakarta, weekDays, weekHeading } from '../lib/calendar.ts'
   import type { AgendaItem } from '../lib/calendar.ts'
   import { statusLabel } from '../lib/format.ts'
 
@@ -16,7 +16,7 @@
   let kindFilter = $state<'all' | 'event' | 'due'>('all')
   let selected = $state<AgendaItem | null>(null)
 
-  const todayKey = $derived(jakartaDayKey(new Date().toISOString()))
+  const todayKey = $derived(jakartaDayKey(snapshot.fetchedAt))
   const mobileDays = $derived(agendaDays(snapshot.calendar, snapshot.tasks, new Date()))
   const filteredMobileDays = $derived(
     mobileDays
@@ -58,18 +58,8 @@
     month: 'short',
     timeZone: 'Asia/Jakarta',
   })
-  const monthYearFmt = new Intl.DateTimeFormat('id-ID', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Asia/Jakarta',
-  })
 
-  const weekHeading = $derived.by(() => {
-    if (week.length < 7) return ''
-    const first = new Date(`${week[0].day}T12:00:00+07:00`)
-    const last = new Date(`${week[6].day}T12:00:00+07:00`)
-    return `${first.getDate()} ${monthFmt.format(first)} – ${last.getDate()} ${monthYearFmt.format(last)}`
-  })
+  const heading = $derived(weekHeading(week.map((entry) => entry.day)))
 
   function dayNum(day: string): string {
     return String(Number(day.slice(-2)))
@@ -136,7 +126,7 @@
 {/snippet}
 
 <div class="cal-toolbar">
-  <span class="week-range">{weekHeading}</span>
+  <span class="week-range">{heading}</span>
   <div class="cal-filters" role="group" aria-label="Filter jenis jadwal">
     <button
       type="button"

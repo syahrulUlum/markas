@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { listAgents, registerAgent } from './agents.ts'
 import { createDb, migrate } from './db.ts'
-import { addDependency, addTask, assignTask, claimTask, getTask, listTasks, setTaskStatus } from './tasks.ts'
+import { addDependency, addTask, assignTask, claimTask, listTasks, resolveTask, setTaskStatus } from './tasks.ts'
 import { addNote, listEvents } from './events.ts'
 import { withTestDb } from './test-db.ts'
 
@@ -65,7 +65,7 @@ test('concurrent claims from two clients: exactly one wins', async () => {
     if (rejected[0].status === 'rejected') {
       expect(String(rejected[0].reason)).toContain('Task already held by')
     }
-    const claimed = await getTask(first, task.id)
+    const claimed = await resolveTask(first, task.id)
     expect(claimed.status).toBe('doing')
     expect(claimed.assignee).not.toBeNull()
   } finally {
@@ -147,8 +147,8 @@ test('assign records the giver and the same agent may claim', async () => {
 test('task refs resolve by unique prefix and report unknown refs', async () => {
   await withTestDb(async (db) => {
     const task = await addTask(db, { title: 'Riset' })
-    expect((await getTask(db, task.id.slice(0, 6))).id).toBe(task.id)
-    await expect(getTask(db, 'zzzzzz')).rejects.toThrow('Unknown task: zzzzzz')
+    expect((await resolveTask(db, task.id.slice(0, 6))).id).toBe(task.id)
+    await expect(resolveTask(db, 'zzzzzz')).rejects.toThrow('Unknown task: zzzzzz')
   })
 })
 
@@ -171,7 +171,70 @@ test('dependencies are returned and inserting the same one twice is a no-op', as
     const second = await addTask(db, { title: 'Kirim' })
     await addDependency(db, second.id, first.id)
     await addDependency(db, second.id, first.id)
-    expect((await getTask(db, second.id)).dependsOn).toEqual([first.id])
+    expect((await resolveTask(db, second.id)).dependsOn).toEqual([first.id])
     expect((await listTasks(db)).find((task) => task.id === second.id)!.dependsOn).toEqual([first.id])
+  })
+})
+
+test('assigning work does not refresh the assignee heartbeat', async () => {
+  await withTestDb(async (db) => {
+    await registerAgent(db, { name: 'raka' })
+    await registerAgent(db, { name: 'bos' })
+    const stale = '2026-01-01T00:00:00.000Z'
+    await db.execute("UPDATE agents SET last_seen_at = ?", [stale])
+
+    await addTask(db, { title: 'Riset', assignee: 'raka' })
+    let agents = await listAgents(db)
+    expect(agents.find((agent) => agent.name === 'raka')!.lastSeenAt).toBe(stale)
+
+    const task = await addTask(db, { title: 'Kirim' })
+    await assignTask(db, task.id, 'raka', 'bos')
+    agents = await listAgents(db)
+    expect(agents.find((agent) => agent.name === 'raka')!.lastSeenAt).toBe(stale)
+    expect(agents.find((agent) => agent.name === 'bos')!.lastSeenAt).not.toBe(stale)
+  })
+})
+
+test('a dependency cycle is rejected', async () => {
+  await withTestDb(async (db) => {
+    const a = await addTask(db, { title: 'A' })
+    const b = await addTask(db, { title: 'B' })
+    await addDependency(db, b.id, a.id)
+    await expect(addDependency(db, a.id, b.id)).rejects.toThrow('Dependency cycle')
+  })
+})
+
+test('ambiguous task prefixes are reported', async () => {
+  await withTestDb(async (db) => {
+    const now = new Date().toISOString()
+    await db.execute({
+      sql: "INSERT INTO tasks (id, title, created_at, updated_at) VALUES ('aaaaaaaaaa', 'A', ?, ?)",
+      args: [now, now],
+    })
+    await db.execute({
+      sql: "INSERT INTO tasks (id, title, created_at, updated_at) VALUES ('aaaaaaaabb', 'B', ?, ?)",
+      args: [now, now],
+    })
+    await expect(resolveTask(db, 'aaaaaaaa')).rejects.toThrow('Ambiguous task: aaaaaaaa')
+    await expect(resolveTask(db, '%')).rejects.toThrow('Unknown task: %')
+    expect((await resolveTask(db, 'aaaaaaaaaa')).title).toBe('A')
+  })
+})
+
+test('doneLimit returns every open task and only the newest done tasks', async () => {
+  await withTestDb(async (db) => {
+    const old = await addTask(db, { title: 'old done' })
+    const middle = await addTask(db, { title: 'middle done' })
+    const recent = await addTask(db, { title: 'recent done' })
+    await setTaskStatus(db, old.id, 'done')
+    await setTaskStatus(db, middle.id, 'done')
+    await setTaskStatus(db, recent.id, 'done')
+    await db.execute("UPDATE tasks SET updated_at = '2026-12-01T00:00:00.000Z' WHERE id = ?", [old.id])
+    await db.execute("UPDATE tasks SET updated_at = '2026-12-02T00:00:00.000Z' WHERE id = ?", [middle.id])
+    await db.execute("UPDATE tasks SET updated_at = '2026-12-03T00:00:00.000Z' WHERE id = ?", [recent.id])
+    const open = await addTask(db, { title: 'open' })
+
+    const tasks = await listTasks(db, { doneLimit: 2 })
+    expect(tasks.map((task) => task.id)).toEqual([open.id, recent.id, middle.id])
   })
 })

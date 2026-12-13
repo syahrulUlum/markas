@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { exportAll, importAll } from './backup.ts'
 import { listAgents, registerAgent } from './agents.ts'
-import { addTask, addDependency, getTask } from './tasks.ts'
+import { addTask, addDependency, resolveTask } from './tasks.ts'
 import { addCalendarEvent, listCalendarEvents } from './calendar.ts'
 import { listEvents, recordEvent } from './events.ts'
 import { withTestDb } from './test-db.ts'
@@ -15,7 +15,7 @@ test('export and import round-trip into an empty database', async () => {
     await withTestDb(async (target) => {
       await importAll(target, backup)
       expect((await listAgents(target)).map((a) => a.name)).toEqual(['raka'])
-      expect((await getTask(target, task.id)).title).toBe('Cari tender')
+      expect((await resolveTask(target, task.id)).title).toBe('Cari tender')
     })
   })
 })
@@ -49,7 +49,7 @@ test('re-import preserves rows that only exist in the target', async () => {
       const raka = (await listAgents(target)).find((agent) => agent.name === 'raka')!
       const local = await addTask(target, { title: 'Hanya target', assignee: 'raka' })
       await importAll(target, backup)
-      expect((await getTask(target, local.id)).assignee).toBe(raka.id)
+      expect((await resolveTask(target, local.id)).assignee).toBe(raka.id)
     })
   })
 })
@@ -96,12 +96,26 @@ test('round-trips dependencies, calendar events, and activity events', async () 
       await importAll(target, backup)
       await importAll(target, backup)
 
-      expect((await getTask(target, second.id)).dependsOn).toEqual([first.id])
+      expect((await resolveTask(target, second.id)).dependsOn).toEqual([first.id])
 
       const events = await listCalendarEvents(target, { from: '2026-12-01', to: '2026-12-31' })
       expect(events.map((event) => event.id)).toEqual([meeting.id])
 
       expect((await listEvents(target)).find((event) => event.id === note.id)?.message).toBe('Catatan')
+    })
+  })
+})
+
+test('import rejects an invalid date before writing anything', async () => {
+  await withTestDb(async (source) => {
+    await registerAgent(source, { name: 'raka' })
+    await addTask(source, { title: 'Cari tender', dueAt: '2026-12-05 17:00' })
+    const backup = await exportAll(source)
+    backup.tasks[0].due_at = 'besok'
+
+    await withTestDb(async (target) => {
+      await expect(importAll(target, backup)).rejects.toThrow(/valid date/)
+      expect(await listAgents(target)).toHaveLength(0)
     })
   })
 })

@@ -19,6 +19,7 @@
     { value: 'all', label: 'Semua' },
     { value: 'claim', label: 'Klaim' },
     { value: 'status', label: 'Status' },
+    { value: 'assign', label: 'Tugas' },
     { value: 'note', label: 'Catatan' },
     { value: 'create', label: 'Baru' },
   ] as const

@@ -33,8 +33,10 @@ test('serves the dist index with SPA fallback and static assets', async () => {
     const root = mkdtempSync(join(tmpdir(), 'markas-dist-'))
     const distDir = join(root, 'dist')
     mkdirSync(distDir)
+    mkdirSync(join(distDir, 'assets'))
     writeFileSync(join(distDir, 'index.html'), '<html>markas</html>')
     writeFileSync(join(distDir, 'app.js'), 'console.log("markas")')
+    writeFileSync(join(distDir, 'assets', 'chunk-abc.js'), 'console.log("chunk")')
     writeFileSync(join(root, 'secret.txt'), 'TOPSECRET')
     const { server, url } = createServer({ db, port: 0, distDir })
     try {
@@ -42,7 +44,17 @@ test('serves the dist index with SPA fallback and static assets', async () => {
       expect(await (await fetch(`${url}/tugas`)).text()).toBe('<html>markas</html>')
       const asset = await fetch(`${url}/app.js`)
       expect(asset.status).toBe(200)
+      expect(asset.headers.get('content-type')).toContain('javascript')
       expect(await asset.text()).toBe('console.log("markas")')
+
+      const chunk = await fetch(`${url}/assets/chunk-abc.js`)
+      expect(chunk.headers.get('cache-control')).toContain('immutable')
+      expect(await chunk.text()).toBe('console.log("chunk")')
+
+      const missAsset = await fetch(`${url}/missing.js`)
+      expect(missAsset.status).toBe(404)
+      expect(await (await fetch(`${url}/missing`)).text()).toBe('<html>markas</html>')
+      expect((await fetch(`${url}/`)).headers.get('cache-control')).toBe('no-cache')
 
       const traversal = await fetch(`${url}/%2e%2e%2fsecret.txt`)
       expect(traversal.status).toBe(404)

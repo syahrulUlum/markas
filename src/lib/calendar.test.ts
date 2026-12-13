@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { agendaDays, startOfWeekJakarta, weekDays } from './calendar.ts'
+import { agendaDays, startOfWeekJakarta, weekDays, weekHeading } from './calendar.ts'
 import type { CalendarEvent, Task } from '../../lib/types.ts'
 
 test('week starts on Monday in Jakarta', () => {
@@ -55,4 +55,17 @@ test('agenda starts from the Jakarta day of now', () => {
   const days = agendaDays([], [], new Date('2026-12-03T18:00:00.000Z'))
   expect(days[0].day).toBe('2026-12-04')
   expect(days.map((d) => d.items)).toEqual([[], [], [], [], [], [], []])
+})
+
+test('agenda ignores due dates of done tasks', () => {
+  const tasks = [
+    { id: 't1', title: 'Selesai', dueAt: '2026-12-03T10:00:00.000Z', status: 'done' },
+    { id: 't2', title: 'Terbuka', dueAt: '2026-12-03T11:00:00.000Z', status: 'todo' },
+  ] as Task[]
+  const days = agendaDays([], tasks, new Date('2026-12-03T02:00:00.000Z'))
+  expect(days[0].items.map((item) => item.title)).toEqual(['Terbuka'])
+})
+
+test('week heading shows the same Jakarta day numbers as the columns', () => {
+  expect(weekHeading(weekDays(new Date('2026-12-03T02:00:00.000Z')))).toBe('30 Nov – 6 Desember 2026')
 })

@@ -11,8 +11,11 @@ export class SnapshotPoll {
 
   #timer: ReturnType<typeof setInterval> | null = null
   #started = false
+  #inFlight = false
 
   async refresh(): Promise<void> {
+    if (this.#inFlight) return
+    this.#inFlight = true
     try {
       this.data = await fetchSnapshot()
       this.status = 'ready'
@@ -20,6 +23,8 @@ export class SnapshotPoll {
     } catch (caught) {
       this.error = caught instanceof Error ? caught.message : String(caught)
       this.status = 'error'
+    } finally {
+      this.#inFlight = false
     }
   }
 

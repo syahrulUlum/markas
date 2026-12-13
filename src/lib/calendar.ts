@@ -4,6 +4,13 @@ import { jakartaDayKey } from '../../lib/time.ts'
 const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
 
+const monthShort = new Intl.DateTimeFormat('id-ID', { month: 'short', timeZone: 'Asia/Jakarta' })
+const monthLong = new Intl.DateTimeFormat('id-ID', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Asia/Jakarta',
+})
+
 export interface AgendaItem {
   kind: 'event' | 'due'
   title: string
@@ -33,6 +40,14 @@ export function weekDays(now: Date): string[] {
   return Array.from({ length: 7 }, (_, index) => shiftDay(monday, index))
 }
 
+// Day numbers come from the day strings so a viewer outside WIB still sees the same dates as the columns.
+export function weekHeading(days: string[]): string {
+  if (days.length < 7) return ''
+  const first = new Date(`${days[0]}T12:00:00+07:00`)
+  const last = new Date(`${days[6]}T12:00:00+07:00`)
+  return `${Number(days[0].slice(-2))} ${monthShort.format(first)} – ${Number(days[6].slice(-2))} ${monthLong.format(last)}`
+}
+
 export function agendaDays(calendar: CalendarEvent[], tasks: Task[], now: Date): AgendaDay[] {
   const start = jakartaDayKey(now.toISOString())
   const days: AgendaDay[] = Array.from({ length: 7 }, (_, index) => ({
@@ -48,7 +63,9 @@ export function agendaDays(calendar: CalendarEvent[], tasks: Task[], now: Date):
     id: event.id,
   }))
   for (const task of tasks) {
-    if (task.dueAt !== null) items.push({ kind: 'due', title: task.title, at: task.dueAt, id: task.id })
+    if (task.dueAt !== null && task.status !== 'done') {
+      items.push({ kind: 'due', title: task.title, at: task.dueAt, id: task.id })
+    }
   }
 
   for (const item of items) {
