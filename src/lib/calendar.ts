@@ -76,3 +76,25 @@ export function agendaDays(calendar: CalendarEvent[], tasks: Task[], now: Date):
   }
   return days
 }
+
+export interface AgendaSummary {
+  agenda: number
+  due: number
+  overdue: number
+}
+
+export function agendaSummary(
+  calendar: CalendarEvent[],
+  tasks: Task[],
+  now: Date,
+): AgendaSummary {
+  const items = agendaDays(calendar, tasks, now).flatMap((day) => day.items)
+  const today = jakartaDayKey(now.toISOString())
+  return {
+    agenda: items.filter((item) => item.kind === 'event').length,
+    due: items.filter((item) => item.kind === 'due').length,
+    overdue: tasks.filter(
+      (task) => task.status !== 'done' && task.dueAt !== null && jakartaDayKey(task.dueAt) < today,
+    ).length,
+  }
+}

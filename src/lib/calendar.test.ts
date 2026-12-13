@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { agendaDays, startOfWeekJakarta, weekDays, weekHeading } from './calendar.ts'
+import { agendaDays, agendaSummary, startOfWeekJakarta, weekDays, weekHeading } from './calendar.ts'
 import type { CalendarEvent, Task } from '../../lib/types.ts'
 
 test('week starts on Monday in Jakarta', () => {
@@ -68,4 +68,22 @@ test('agenda ignores due dates of done tasks', () => {
 
 test('week heading shows the same Jakarta day numbers as the columns', () => {
   expect(weekHeading(weekDays(new Date('2026-12-03T02:00:00.000Z')))).toBe('30 Nov – 6 Desember 2026')
+})
+
+test('agenda summary counts the next seven days and flags past-due tasks', () => {
+  const now = new Date('2026-12-03T02:00:00.000Z')
+  const events = [
+    { id: 'today', title: 'Hari ini', startAt: '2026-12-03T10:00:00.000Z' },
+    { id: 'past', title: 'Kemarin', startAt: '2026-12-02T02:00:00.000Z' },
+    { id: 'far', title: 'Jauh', startAt: '2026-12-11T02:00:00.000Z' },
+  ] as CalendarEvent[]
+  const tasks = [
+    { id: 't1', title: 'Hari ini', dueAt: '2026-12-03T10:00:00.000Z', status: 'todo' },
+    { id: 't2', title: 'Lusa', dueAt: '2026-12-05T10:00:00.000Z', status: 'doing' },
+    { id: 't3', title: 'Lewat', dueAt: '2026-12-02T10:00:00.000Z', status: 'blocked' },
+    { id: 't4', title: 'Lewat selesai', dueAt: '2026-12-02T10:00:00.000Z', status: 'done' },
+    { id: 't5', title: 'Tanpa tenggat', dueAt: null, status: 'todo' },
+  ] as Task[]
+
+  expect(agendaSummary(events, tasks, now)).toEqual({ agenda: 1, due: 2, overdue: 1 })
 })
