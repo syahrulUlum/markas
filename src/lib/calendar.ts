@@ -1,9 +1,6 @@
 import type { CalendarEvent, Task } from '../../lib/types.ts'
 import { jakartaDayKey } from '../../lib/time.ts'
 
-const DAY_MS = 86_400_000
-const HOUR_MS = 3_600_000
-
 const monthShort = new Intl.DateTimeFormat('id-ID', { month: 'short', timeZone: 'Asia/Jakarta' })
 const monthLong = new Intl.DateTimeFormat('id-ID', {
   month: 'long',
@@ -26,18 +23,6 @@ export interface AgendaDay {
 function shiftDay(day: string, offset: number): string {
   const [year, month, date] = day.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, date + offset)).toISOString().slice(0, 10)
-}
-
-export function startOfWeekJakarta(now: Date): string {
-  const jakarta = new Date(now.getTime() + 7 * HOUR_MS)
-  const midnight = Date.UTC(jakarta.getUTCFullYear(), jakarta.getUTCMonth(), jakarta.getUTCDate())
-  const mondayOffset = (new Date(midnight).getUTCDay() + 6) % 7
-  return new Date(midnight - mondayOffset * DAY_MS).toISOString().slice(0, 10)
-}
-
-export function weekDays(now: Date): string[] {
-  const monday = startOfWeekJakarta(now)
-  return Array.from({ length: 7 }, (_, index) => shiftDay(monday, index))
 }
 
 // Day numbers come from the day strings so a viewer outside WIB still sees the same dates as the columns.
@@ -89,13 +74,13 @@ export function agendaSummary(
   now: Date,
 ): AgendaSummary {
   const items = agendaDays(calendar, tasks, now).flatMap((day) => day.items)
-  const dueItems = items.filter((item) => item.kind === 'due')
-  const nowMs = now.getTime()
+  const today = jakartaDayKey(now.toISOString())
   return {
     agenda: items.filter((item) => item.kind === 'event').length,
-    due: dueItems.filter((item) => Date.parse(item.at) >= nowMs).length,
+    due: items.filter((item) => item.kind === 'due').length,
+    // Calendar counters are day-based, so today's deadlines stay in the agenda all day.
     overdue: tasks.filter(
-      (task) => task.status !== 'done' && task.dueAt !== null && Date.parse(task.dueAt) < nowMs,
+      (task) => task.status !== 'done' && task.dueAt !== null && jakartaDayKey(task.dueAt) < today,
     ).length,
   }
 }

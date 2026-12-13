@@ -1,19 +1,6 @@
 import { expect, test } from 'bun:test'
-import { agendaDays, agendaSummary, startOfWeekJakarta, weekDays, weekHeading } from './calendar.ts'
+import { agendaDays, agendaSummary, weekHeading } from './calendar.ts'
 import type { CalendarEvent, Task } from '../../lib/types.ts'
-
-test('week starts on Monday in Jakarta', () => {
-  expect(startOfWeekJakarta(new Date('2026-12-03T02:00:00.000Z'))).toBe('2026-11-30')
-  expect(weekDays(new Date('2026-12-03T02:00:00.000Z'))).toEqual([
-    '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06',
-  ])
-})
-
-test('week start respects the Jakarta midnight boundary', () => {
-  expect(startOfWeekJakarta(new Date('2026-11-29T16:59:59.000Z'))).toBe('2026-11-23')
-  expect(startOfWeekJakarta(new Date('2026-11-29T17:00:00.000Z'))).toBe('2026-11-30')
-  expect(weekDays(new Date('2026-12-06T17:30:00.000Z'))[0]).toBe('2026-12-07')
-})
 
 test('agenda merges events and task due dates by Jakarta day', () => {
   const events = [{ id: 'e1', title: 'Rapat', startAt: '2026-12-02T17:30:00.000Z' }] as CalendarEvent[]
@@ -66,8 +53,9 @@ test('agenda ignores due dates of done tasks', () => {
   expect(days[0].items.map((item) => item.title)).toEqual(['Terbuka'])
 })
 
-test('week heading shows the same Jakarta day numbers as the columns', () => {
-  expect(weekHeading(weekDays(new Date('2026-12-03T02:00:00.000Z')))).toBe('30 Nov – 6 Desember 2026')
+test('week heading follows the seven-day window', () => {
+  const days = ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']
+  expect(weekHeading(days)).toBe('13 Des – 19 Desember 2026')
 })
 
 test('agenda summary counts the next seven days and flags past-due tasks', () => {
@@ -86,5 +74,5 @@ test('agenda summary counts the next seven days and flags past-due tasks', () =>
     { id: 't6', title: 'Lewat pagi ini', dueAt: '2026-12-03T00:30:00.000Z', status: 'doing' },
   ] as Task[]
 
-  expect(agendaSummary(events, tasks, now)).toEqual({ agenda: 1, due: 2, overdue: 2 })
+  expect(agendaSummary(events, tasks, now)).toEqual({ agenda: 1, due: 3, overdue: 1 })
 })
