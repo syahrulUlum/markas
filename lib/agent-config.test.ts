@@ -10,6 +10,7 @@ import {
   getAgentSecret,
   getAgentSettings,
   getAppConfig,
+  getTelegramChatId,
   getTelegramConfig,
   issueAgentToken,
   listAgentMessages,
@@ -92,6 +93,28 @@ test('app config encrypts secrets and stores telegram offset', async () => {
       offset: 42,
     })
     await expect(getTelegramConfig(db, key())).rejects.toThrow()
+  })
+})
+
+test('telegram env credentials override the database config', async () => {
+  await withTestPrivateDb(async (db) => {
+    const secretKey = key()
+    await setTelegramConfig(db, 'db-token', '123', secretKey)
+    await setTelegramOffset(db, 7, secretKey)
+
+    expect(await getTelegramConfig(db, secretKey, {})).toEqual({
+      token: 'db-token',
+      chatId: '123',
+      offset: 7,
+    })
+    expect(
+      await getTelegramConfig(db, secretKey, {
+        TELEGRAM_BOT_TOKEN: 'env-token',
+        TELEGRAM_CHAT_ID: '999',
+      }),
+    ).toEqual({ token: 'env-token', chatId: '999', offset: 7 })
+    expect(await getTelegramChatId(db, secretKey, { TELEGRAM_CHAT_ID: '999' })).toBe('999')
+    expect(await getTelegramChatId(db, secretKey, {})).toBe('123')
   })
 })
 

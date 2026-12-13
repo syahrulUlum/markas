@@ -5,8 +5,8 @@ import {
   findAgentByToken,
   getAgentSecret,
   getAgentSettings,
-  getAppConfig,
   getRequest,
+  getTelegramChatId,
   listAgentMessages,
   listAgentSecrets,
   listRequests,
@@ -260,7 +260,7 @@ export async function handlePrivateApi(
         chatId = request.chatId
       }
       if (chatId === null || chatId === undefined) {
-        chatId = await getAppConfig(privateDb, 'telegram_chat_id', secretKey)
+        chatId = await getTelegramChatId(privateDb, secretKey)
       }
       if (!chatId) throw new ApiError(400, 'Telegram chat id is not configured')
       const id = await queueTelegramMessage(privateDb, { requestId, chatId, body })

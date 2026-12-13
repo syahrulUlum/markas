@@ -43,9 +43,10 @@ Generate the private-data key once, then copy the printed line into `.env`:
 bun run secret:key
 ```
 
-For private agent settings/secrets, create a second Turso database and set its URL/token. If
-they are unset, the private tables share the board database (local development only; the server
-prints a warning):
+For private agent settings/secrets, you can create a second Turso database and set its URL/token. Both
+are still Turso, so they survive machine restarts; the second database only separates permissions. If
+they are unset, the private tables share the board database — still durable, but agents holding the board
+token can read or tamper with those rows (the values remain encrypted). The server prints a warning:
 
 ```dotenv
 MARKAS_PRIVATE_DATABASE_URL=libsql://your-private-database.turso.io
@@ -106,6 +107,8 @@ the private agent API and Telegram are disabled.
 | `MARKAS_PRIVATE_DATABASE_URL` | `TURSO_DATABASE_URL` | Separate database for private settings/secrets; use a second Turso database in production |
 | `MARKAS_PRIVATE_AUTH_TOKEN` | `TURSO_AUTH_TOKEN` | Token for the private database |
 | `MARKAS_SECRET_KEY` | — | 32-byte base64url key from `bun run secret:key`; required for the private API and Telegram |
+| `TELEGRAM_BOT_TOKEN` | — | Optional; overrides the bot token stored by `markas telegram setup` |
+| `TELEGRAM_CHAT_ID` | — | Optional; overrides the allowlisted chat id stored in the private database |
 | `PORT` | `3001` | HTTP port for `bun run start` / `dev:server` |
 | `HOST` | `127.0.0.1` | Bind address; set `0.0.0.0` for LAN phone access or when a reverse proxy needs a non-loopback bind |
 
@@ -250,6 +253,10 @@ is read from stdin and stored encrypted in the private database; the orchestrato
 printf '%s' "$TELEGRAM_BOT_TOKEN" | bun run markas telegram setup --chat <chat-id>
 ```
 
+Alternatively, put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the server environment. When both are
+set they take precedence over the database config; env is simpler when the platform already persists
+secrets, while the CLI setup keeps the token encrypted at rest and changeable without a restart.
+
 The server long-polls Telegram (no public webhook needed) and accepts messages only from that chat id.
 Incoming messages become requests; the orchestrator loop handles them:
 
@@ -289,8 +296,9 @@ Markas is a plain Bun app and does not depend on any agent harness at runtime.
    `MARKAS_PRIVATE_AUTH_TOKEN`, and `MARKAS_SECRET_KEY` in the host's secret store (never in the repo).
 4. Keep a copy of the credentials and the secret key outside the host: if the host is lost, the external
    Turso databases survive, but you still need the tokens and key to reach/decrypt them.
-5. Data survives restarts because it lives in Turso, not on the host disk. The private database must be a
-   separate Turso database; the fallback to the board database is for local development only.
+5. Data survives restarts because it lives in Turso, not on the host disk. A second private Turso
+   database is recommended for agent isolation; if it is unset, private tables live in the board
+   database and the server warns.
 6. Set `HOST=0.0.0.0` only for LAN phone access or when a reverse proxy requires a non-loopback bind.
 7. Telegram uses long polling from the server, so no public webhook is required. Configure it after the
    server starts; the worker retries every 10 seconds until the config exists.

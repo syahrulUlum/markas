@@ -67,6 +67,14 @@ export interface TelegramConfig {
   offset: number
 }
 
+export function telegramConfigFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): { token: string; chatId: string } | null {
+  const token = env.TELEGRAM_BOT_TOKEN
+  const chatId = env.TELEGRAM_CHAT_ID
+  return token && chatId ? { token, chatId } : null
+}
+
 function normalizeName(name: string): string {
   const normalized = name.trim().toLowerCase()
   if (!NAME_PATTERN.test(normalized)) throw new Error(`Invalid name: ${name}`)
@@ -253,12 +261,22 @@ export async function setTelegramConfig(
 export async function getTelegramConfig(
   db: Db,
   key: Buffer,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<TelegramConfig | null> {
-  const token = await getAppConfig(db, 'telegram_bot_token', key)
-  const chatId = await getAppConfig(db, 'telegram_chat_id', key)
+  const fromEnv = telegramConfigFromEnv(env)
+  const token = fromEnv?.token ?? (await getAppConfig(db, 'telegram_bot_token', key))
+  const chatId = fromEnv?.chatId ?? (await getAppConfig(db, 'telegram_chat_id', key))
   if (!token || !chatId) return null
   const offset = Number(await getAppConfig(db, 'telegram_offset', key)) || 0
   return { token, chatId, offset }
+}
+
+export async function getTelegramChatId(
+  db: Db,
+  key: Buffer,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | null> {
+  return env.TELEGRAM_CHAT_ID || (await getAppConfig(db, 'telegram_chat_id', key))
 }
 
 export async function setTelegramOffset(db: Db, offset: number, key: Buffer): Promise<void> {

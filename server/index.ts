@@ -16,7 +16,7 @@ await migratePrivate(privateDb)
 
 if (!hasSeparatePrivateDb()) {
   console.warn(
-    'MARKAS_PRIVATE_DATABASE_URL is not set: private data shares the board database. Use a separate Turso database in production.',
+    'MARKAS_PRIVATE_DATABASE_URL is not set: private data shares the board database. Agents with the board token can read or tamper with those rows. Use a separate Turso database for isolation.',
   )
 }
 
