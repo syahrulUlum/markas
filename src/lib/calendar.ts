@@ -89,12 +89,13 @@ export function agendaSummary(
   now: Date,
 ): AgendaSummary {
   const items = agendaDays(calendar, tasks, now).flatMap((day) => day.items)
-  const today = jakartaDayKey(now.toISOString())
+  const dueItems = items.filter((item) => item.kind === 'due')
+  const nowMs = now.getTime()
   return {
     agenda: items.filter((item) => item.kind === 'event').length,
-    due: items.filter((item) => item.kind === 'due').length,
+    due: dueItems.filter((item) => Date.parse(item.at) >= nowMs).length,
     overdue: tasks.filter(
-      (task) => task.status !== 'done' && task.dueAt !== null && jakartaDayKey(task.dueAt) < today,
+      (task) => task.status !== 'done' && task.dueAt !== null && Date.parse(task.dueAt) < nowMs,
     ).length,
   }
 }

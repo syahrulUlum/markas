@@ -83,7 +83,8 @@ test('agenda summary counts the next seven days and flags past-due tasks', () =>
     { id: 't3', title: 'Lewat', dueAt: '2026-12-02T10:00:00.000Z', status: 'blocked' },
     { id: 't4', title: 'Lewat selesai', dueAt: '2026-12-02T10:00:00.000Z', status: 'done' },
     { id: 't5', title: 'Tanpa tenggat', dueAt: null, status: 'todo' },
+    { id: 't6', title: 'Lewat pagi ini', dueAt: '2026-12-03T00:30:00.000Z', status: 'doing' },
   ] as Task[]
 
-  expect(agendaSummary(events, tasks, now)).toEqual({ agenda: 1, due: 2, overdue: 1 })
+  expect(agendaSummary(events, tasks, now)).toEqual({ agenda: 1, due: 2, overdue: 2 })
 })
