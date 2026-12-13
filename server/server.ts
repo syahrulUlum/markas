@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { Server } from 'bun'
 import type { Db } from '../lib/db.ts'
 import { getSnapshot } from './snapshot.ts'
+import { handlePrivateApi, isPrivateApiPath } from './private-api.ts'
 
 const DEFAULT_DIST = fileURLToPath(new URL('../dist', import.meta.url))
 const SNAPSHOT_TTL_MS = 2_000
@@ -10,6 +11,8 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost'])
 
 export interface CreateServerOptions {
   db: Db
+  privateDb?: Db
+  secretKey?: Buffer
   port?: number
   distDir?: string
   hostname?: string
@@ -17,6 +20,8 @@ export interface CreateServerOptions {
 
 export function createServer(options: CreateServerOptions): { server: Server<undefined>; url: string } {
   const { db, port = 3001, distDir = DEFAULT_DIST, hostname = '127.0.0.1' } = options
+  const privateDb = options.privateDb ?? db
+  const secretKey = options.secretKey
   const startedAt = new Date().toISOString()
   const root = distDir === '' ? null : resolve(distDir)
   let cachedSnapshot: { body: string; at: number } | null = null
@@ -62,6 +67,19 @@ export function createServer(options: CreateServerOptions): { server: Server<und
       const pathname = new URL(request.url).pathname
 
       if (pathname === '/api' || pathname.startsWith('/api/')) {
+        if (isPrivateApiPath(pathname)) {
+          if (!secretKey) {
+            return Response.json(
+              { error: 'MARKAS_SECRET_KEY is not set on the server' },
+              { status: 503, headers: { 'Cache-Control': 'no-store' } },
+            )
+          }
+          return (
+            (await handlePrivateApi(request, pathname, db, privateDb, secretKey)) ??
+            Response.json({ error: 'Not found' }, { status: 404 })
+          )
+        }
+
         if (request.method !== 'GET') {
           return Response.json({ error: 'Method not allowed' }, { status: 405 })
         }

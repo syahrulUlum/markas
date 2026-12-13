@@ -11,6 +11,7 @@
     "start": "bun server/index.ts",
     "test": "bun test",
     "test:e2e": "playwright test",
+    "secret:key": "bun scripts/secret-key.ts",
     "markas": "bun cli/index.ts",
     "seed": "bun scripts/seed.ts"
   },

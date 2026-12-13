@@ -147,6 +147,12 @@ export async function getAgentByName(db: Db, name: string, now = new Date()): Pr
   return toAgent(row, now)
 }
 
+export async function getAgentById(db: Db, id: string, now = new Date()): Promise<Agent | undefined> {
+  const result = await db.execute({ sql: 'SELECT * FROM agents WHERE id = ?', args: [id] })
+  const row = result.rows[0]
+  return row ? toAgent(row, now) : undefined
+}
+
 export async function listAgents(db: Db, now = new Date()): Promise<Agent[]> {
   const result = await db.execute('SELECT * FROM agents ORDER BY is_orchestrator DESC, name ASC')
   return result.rows.map((row) => toAgent(row, now))
