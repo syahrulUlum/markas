@@ -47,7 +47,9 @@ bun run secret:key
 ```
 
 All tables, including private agent settings/secrets, live in this single Turso database. Private values
-are encrypted at rest; `MARKAS_SECRET_KEY` is the only key and stays in the server environment.
+are encrypted at rest and bound to their owner/field (AES-256-GCM with associated data), so moving a
+ciphertext row to another agent does not reveal it. `MARKAS_SECRET_KEY` is the only key and stays in the
+server environment; legacy `v1` rows are re-encrypted on server start (back up the database and key first).
 
 Then create the schemas:
 
@@ -153,8 +155,8 @@ bun run markas --help
 | `markas telegram send "<body>" [--request <id>]` | Queue a Telegram reply (orchestrator only) |
 | `markas note "<message>" [--agent <name>] [--task <id>]` | Post to the activity feed |
 
-`--json` is available on the read commands: `agent list`, `task list`, `cal list`, `secret list`,
-`message inbox`, and `request list`.
+`--json` (or `--json=true`) is available on the read commands: `agent list`, `task list`, `cal list`,
+`secret list`, `message inbox`, and `request list`.
 
 Private commands (`config`, `secret`, `message`, `request`, `telegram send`) go through the server and
 need `MARKAS_AGENT_TOKEN` plus `MARKAS_SERVER_URL`. Values for `secret set`, `config set`, and
@@ -299,9 +301,10 @@ Markas is a plain Bun app and does not depend on any agent harness at runtime.
 - Private endpoints require a per-agent bearer token and only return that agent's data. The orchestrator
   is the only role allowed to read requests or queue Telegram messages.
 - `MARKAS_SECRET_KEY` belongs on the server only; never give it to an agent. Private values are
-  encrypted at rest, but an agent holding the board token can still read or tamper with private rows
-  (it cannot decrypt them). The token API isolates normal CLI/API access; true isolation needs
-  server-mediated board writes or separate users/containers.
+  encrypted at rest and tied to their owner/field through AES-GCM associated data; copying a ciphertext
+  row to another agent fails decryption. An agent holding the board token can still overwrite or delete
+  private rows (but not read them through the API). The token API isolates normal CLI/API access; true
+  isolation needs server-mediated board writes or separate users/containers.
 - Telegram bot tokens are encrypted at rest; the orchestrator never receives them.
 - If agents run as the same OS user as the server, an agent with filesystem access can read the server's
   env and key. True isolation needs separate users/containers per agent; the token API closes the normal
