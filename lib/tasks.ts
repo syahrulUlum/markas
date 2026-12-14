@@ -3,6 +3,7 @@ import { getAgentByName, setAgentStatus, touchAgent } from './agents.ts'
 import type { Db } from './db.ts'
 import { recordEvent } from './events.ts'
 import { newId } from './ids.ts'
+import { resolveTaskRow } from './task-ref.ts'
 import { parseJakarta } from './time.ts'
 import type { Task, TaskStatus } from './types.ts'
 
@@ -50,23 +51,6 @@ async function dependsOnFor(db: Db, taskId: string): Promise<string[]> {
     args: [taskId],
   })
   return result.rows.map((row) => String(row.depends_on))
-}
-
-async function resolveTaskRow(db: Db, taskRef: string): Promise<Row> {
-  const needle = taskRef.trim().toLowerCase()
-  if (needle === '') throw new Error(`Unknown task: ${taskRef}`)
-
-  const exact = await db.execute({ sql: 'SELECT * FROM tasks WHERE id = ? LIMIT 1', args: [needle] })
-  if (exact.rows[0]) return exact.rows[0]
-
-  const pattern = `${needle.replace(/[\\%_]/g, '\\$&')}%`
-  const matches = await db.execute({
-    sql: "SELECT * FROM tasks WHERE id LIKE ? ESCAPE '\\' LIMIT 2",
-    args: [pattern],
-  })
-  if (matches.rows.length === 0) throw new Error(`Unknown task: ${taskRef}`)
-  if (matches.rows.length > 1) throw new Error(`Ambiguous task: ${taskRef}`)
-  return matches.rows[0]
 }
 
 export async function resolveTask(db: Db, taskRef: string): Promise<Task> {
@@ -181,6 +165,14 @@ export async function setTaskStatus(db: Db, taskRef: string, status: TaskStatus)
     sql: 'UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?',
     args: [status, new Date().toISOString(), task.id],
   })
+  if (status === 'done' || status === 'todo') {
+    await db.execute({
+      sql: `UPDATE agents SET current_task_id = NULL,
+              status = CASE WHEN status = 'working' THEN 'idle' ELSE status END
+            WHERE current_task_id = ?`,
+      args: [task.id],
+    })
+  }
   await recordEvent(db, { type: 'status', message: `Status → ${status}`, taskId: task.id })
   return resolveTask(db, task.id)
 }

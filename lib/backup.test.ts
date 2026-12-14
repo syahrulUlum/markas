@@ -106,6 +106,18 @@ test('round-trips dependencies, calendar events, and activity events', async () 
   })
 })
 
+test('import rejects an invalid agent color before writing anything', async () => {
+  await withTestDb(async (source) => {
+    await registerAgent(source, { name: 'raka' })
+    const backup = await exportAll(source)
+    backup.agents[0].color = 'red;position:fixed;inset:0'
+    await withTestDb(async (target) => {
+      await expect(importAll(target, backup)).rejects.toThrow('Invalid agent color')
+      expect(await listAgents(target)).toHaveLength(0)
+    })
+  })
+})
+
 test('import rejects an invalid date before writing anything', async () => {
   await withTestDb(async (source) => {
     await registerAgent(source, { name: 'raka' })

@@ -1,3 +1,4 @@
+import { isValidAgentColor } from './agents.ts'
 import type { Db } from './db.ts'
 
 export type RawRowValue = string | number | bigint | ArrayBuffer | null
@@ -86,6 +87,9 @@ function assertValidBackup(backup: Backup): void {
   for (const { table } of TABLES) {
     if (!Array.isArray(backup[table])) throw new Error(`Backup ${table} must be an array`)
     for (const [index, row] of backup[table].entries()) {
+      if (table === 'agents' && !isValidAgentColor(String(row.color))) {
+        throw new Error(`Invalid agent color in agents[${index}].color`)
+      }
       for (const column of DATE_COLUMNS[table]) {
         const value = row[column]
         if (value === null || value === undefined) continue

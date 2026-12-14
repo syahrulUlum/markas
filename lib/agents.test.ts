@@ -89,6 +89,22 @@ test('moving into an occupied room takes the lowest free seat', async () => {
   })
 })
 
+test('agent color must be a hex value and invalid stored colors are sanitized', async () => {
+  await withTestDb(async (db) => {
+    await expect(registerAgent(db, { name: 'raka', color: 'red;position:fixed' })).rejects.toThrow(
+      'Invalid agent color',
+    )
+    const valid = await registerAgent(db, { name: 'raka', color: '#ABCDEF' })
+    expect(valid.color).toBe('#ABCDEF')
+    await db.execute({
+      sql: "UPDATE agents SET color = 'red;position:fixed' WHERE id = ?",
+      args: [valid.id],
+    })
+    const safe = (await listAgents(db)).find((agent) => agent.id === valid.id)!
+    expect(safe.color).toBe('#3a86ff')
+  })
+})
+
 test('registerAgent accepts new division slug riset and rejects invalid room slugs', async () => {
   await withTestDb(async (db) => {
     const riset = await registerAgent(db, { name: 'nala', room: 'riset' })

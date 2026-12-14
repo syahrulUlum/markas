@@ -84,6 +84,18 @@ test('concurrent claims from two clients: exactly one wins', async () => {
   }
 })
 
+test('marking a task done clears the holder current task and returns it to idle', async () => {
+  await withTestDb(async (db) => {
+    await registerAgent(db, { name: 'raka' })
+    const task = await addTask(db, { title: 'Riset' })
+    await claimTask(db, task.id, 'raka')
+    await setTaskStatus(db, task.id, 'done')
+    const agent = (await listAgents(db)).find((candidate) => candidate.name === 'raka')!
+    expect(agent.currentTaskId).toBeNull()
+    expect(agent.status).toBe('idle')
+  })
+})
+
 test('explicit blocked and done statuses are recorded', async () => {
   await withTestDb(async (db) => {
     const task = await addTask(db, { title: 'Riset' })

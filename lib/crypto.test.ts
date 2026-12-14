@@ -39,6 +39,17 @@ test('tampered or malformed ciphertext is rejected', () => {
   expect(() => decryptSecret('not-encrypted', key)).toThrow('Invalid encrypted value')
 })
 
+test('ciphertext bound to aad cannot be decrypted with another aad or without one', () => {
+  const key = parseSecretKey(generateSecretKey())
+  const payload = encryptSecret('password', key, 'secret:a:k')
+  expect(payload.startsWith('v2.')).toBe(true)
+  expect(decryptSecret(payload, key, 'secret:a:k')).toBe('password')
+  expect(() => decryptSecret(payload, key, 'secret:b:k')).toThrow()
+  expect(() => decryptSecret(payload, key)).toThrow('Invalid encrypted value')
+  const legacy = encryptSecret('password', key)
+  expect(() => decryptSecret(legacy, key, 'secret:a:k')).toThrow('Invalid encrypted value')
+})
+
 test('agent tokens are prefixed and hash consistently', () => {
   const token = generateAgentToken()
   expect(token).toMatch(/^mks_[A-Za-z0-9_-]{32}$/)

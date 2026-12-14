@@ -8,6 +8,18 @@ import type { Agent, AgentStatus, Room } from './types.ts'
 const STATUSES: AgentStatus[] = ['working', 'reviewing', 'idle', 'blocked', 'offline']
 const ACTIVE_STATUSES = new Set<AgentStatus>(['working', 'reviewing', 'blocked'])
 const NAME_PATTERN = /^[a-z0-9_-]{1,32}$/
+const COLOR_PATTERN = /^#[0-9a-f]{6}$/i
+const DEFAULT_COLOR = '#3a86ff'
+
+export function isValidAgentColor(color: string): boolean {
+  return COLOR_PATTERN.test(color)
+}
+
+function validateColor(color: string): string {
+  const trimmed = color.trim()
+  if (!isValidAgentColor(trimmed)) throw new Error(`Invalid agent color: ${color}`)
+  return trimmed
+}
 
 export interface RegisterAgentInput {
   name: string
@@ -39,7 +51,7 @@ function toAgent(row: Row, now: Date): Agent {
     harness: String(row.harness),
     room: String(row.room) as Room,
     seat: Number(row.seat),
-    color: String(row.color),
+    color: isValidAgentColor(String(row.color)) ? String(row.color) : DEFAULT_COLOR,
     status: String(row.status) as AgentStatus,
     currentTaskId: row.current_task_id == null ? null : String(row.current_task_id),
     isOrchestrator: Number(row.is_orchestrator) === 1,
@@ -81,7 +93,11 @@ export async function registerAgent(db: Db, input: RegisterAgentInput): Promise<
         input.harness ?? String(existing.harness),
         room,
         seat,
-        input.color ?? String(existing.color),
+        input.color === undefined
+          ? isValidAgentColor(String(existing.color))
+            ? String(existing.color)
+            : DEFAULT_COLOR
+          : validateColor(input.color),
         input.orchestrator === undefined ? Number(existing.is_orchestrator) : input.orchestrator ? 1 : 0,
         nowIso,
         String(existing.id),
@@ -103,7 +119,7 @@ export async function registerAgent(db: Db, input: RegisterAgentInput): Promise<
       input.harness ?? 'unknown',
       room,
       input.seat ?? (await nextSeat(db, room)),
-      input.color ?? '#3a86ff',
+      input.color === undefined ? DEFAULT_COLOR : validateColor(input.color),
       input.orchestrator ? 1 : 0,
       nowIso,
       nowIso,

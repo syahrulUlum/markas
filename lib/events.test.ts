@@ -22,6 +22,23 @@ test('addNote requires a message and listEvents honors a limit', async () => {
   })
 })
 
+test('addNote resolves unique task prefixes and rejects ambiguous ones', async () => {
+  await withTestDb(async (db) => {
+    const now = new Date().toISOString()
+    await db.execute({
+      sql: "INSERT INTO tasks (id, title, created_at, updated_at) VALUES ('aaaaaaaaaa', 'A', ?, ?)",
+      args: [now, now],
+    })
+    await db.execute({
+      sql: "INSERT INTO tasks (id, title, created_at, updated_at) VALUES ('aaaaaaaabb', 'B', ?, ?)",
+      args: [now, now],
+    })
+    expect((await addNote(db, 'catatan', { task: 'aaaaaaaaaa' })).taskId).toBe('aaaaaaaaaa')
+    await expect(addNote(db, 'catatan', { task: 'aaaaaaaa' })).rejects.toThrow('Ambiguous task')
+    await expect(addNote(db, 'catatan', { task: 'zzzzzz' })).rejects.toThrow('Unknown task')
+  })
+})
+
 test('listEvents orders by created_at then id across imported IDs', async () => {
   await withTestDb(async (db) => {
     await db.execute(

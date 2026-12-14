@@ -8,6 +8,7 @@ import {
   hashAgentToken,
 } from './crypto.ts'
 import type { Db } from './db.ts'
+import { ValidationError } from './errors.ts'
 import { newId } from './ids.ts'
 
 const NAME_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/
@@ -77,28 +78,36 @@ export function telegramConfigFromEnv(
 
 function normalizeName(name: string): string {
   const normalized = name.trim().toLowerCase()
-  if (!NAME_PATTERN.test(normalized)) throw new Error(`Invalid name: ${name}`)
+  if (!NAME_PATTERN.test(normalized)) throw new ValidationError(400, `Invalid name: ${name}`)
   return normalized
 }
 
 function normalizeType(type: string): string {
   const normalized = type.trim().toLowerCase()
-  if (!TYPE_PATTERN.test(normalized)) throw new Error(`Invalid secret type: ${type}`)
+  if (!TYPE_PATTERN.test(normalized)) throw new ValidationError(400, `Invalid secret type: ${type}`)
   return normalized
 }
 
 function nonEmpty(value: string, label: string, maxBytes: number): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(`${label} is required`)
-  if (Buffer.byteLength(value, 'utf8') > maxBytes) throw new Error(`${label} is too large`)
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new ValidationError(400, `${label} is required`)
+  }
+  if (Buffer.byteLength(value, 'utf8') > maxBytes) {
+    throw new ValidationError(413, `${label} is too large`)
+  }
   return value
 }
 
 function settingsObject(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('Settings must be a JSON object')
+    throw new ValidationError(400, 'Settings must be a JSON object')
   }
   return value as Record<string, unknown>
 }
+
+const settingsAad = (agentId: string): string => `settings:${agentId}`
+const secretAad = (agentId: string, name: string): string => `secret:${agentId}:${name}`
+const configAad = (key: string): string => `app_config:${key}`
 
 async function one(db: Db, sql: string, args: unknown[]): Promise<Row | undefined> {
   const result = await db.execute({ sql, args: args as never })
@@ -112,7 +121,7 @@ export async function getAgentSettings(
 ): Promise<Record<string, unknown> | null> {
   const row = await one(db, 'SELECT ciphertext FROM agent_settings WHERE agent_id = ?', [agentId])
   if (!row) return null
-  return settingsObject(JSON.parse(decryptSecret(String(row.ciphertext), key)))
+  return settingsObject(JSON.parse(decryptSecret(String(row.ciphertext), key, settingsAad(agentId))))
 }
 
 export async function setAgentSettings(
@@ -124,13 +133,13 @@ export async function setAgentSettings(
   const settings = settingsObject(value)
   const json = JSON.stringify(settings)
   if (Buffer.byteLength(json, 'utf8') > SETTINGS_MAX_BYTES) {
-    throw new Error('Settings are too large')
+    throw new ValidationError(413, 'Settings are too large')
   }
   await db.execute({
     sql: `INSERT INTO agent_settings (agent_id, ciphertext, updated_at) VALUES (?, ?, ?)
           ON CONFLICT(agent_id) DO UPDATE SET ciphertext = excluded.ciphertext,
             updated_at = excluded.updated_at`,
-    args: [agentId, encryptSecret(json, key), new Date().toISOString()],
+    args: [agentId, encryptSecret(json, key, settingsAad(agentId)), new Date().toISOString()],
   })
 }
 
@@ -166,7 +175,7 @@ export async function setAgentSecret(
       agentId,
       normalized,
       normalizedType,
-      encryptSecret(secret, key),
+      encryptSecret(secret, key, secretAad(agentId, normalized)),
       new Date().toISOString(),
     ],
   })
@@ -178,11 +187,12 @@ export async function getAgentSecret(
   name: string,
   key: Buffer,
 ): Promise<string | null> {
+  const normalized = normalizeName(name)
   const row = await one(db, 'SELECT ciphertext FROM agent_secrets WHERE agent_id = ? AND name = ?', [
     agentId,
-    normalizeName(name),
+    normalized,
   ])
-  return row ? decryptSecret(String(row.ciphertext), key) : null
+  return row ? decryptSecret(String(row.ciphertext), key, secretAad(agentId, normalized)) : null
 }
 
 export async function deleteAgentSecret(db: Db, agentId: string, name: string): Promise<boolean> {
@@ -226,7 +236,7 @@ export async function setAppConfig(
   key: Buffer,
 ): Promise<void> {
   const normalized = normalizeName(configKey)
-  const stored = secret ? encryptSecret(value, key) : value
+  const stored = secret ? encryptSecret(value, key, configAad(normalized)) : value
   await db.execute({
     sql: `INSERT INTO app_config (key, value, secret, updated_at) VALUES (?, ?, ?, ?)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value, secret = excluded.secret,
@@ -240,11 +250,69 @@ export async function getAppConfig(
   configKey: string,
   key: Buffer,
 ): Promise<string | null> {
-  const row = await one(db, 'SELECT value, secret FROM app_config WHERE key = ?', [
-    normalizeName(configKey),
-  ])
+  const normalized = normalizeName(configKey)
+  const row = await one(db, 'SELECT value, secret FROM app_config WHERE key = ?', [normalized])
   if (!row) return null
-  return Number(row.secret) === 1 ? decryptSecret(String(row.value), key) : String(row.value)
+  return Number(row.secret) === 1
+    ? decryptSecret(String(row.value), key, configAad(normalized))
+    : String(row.value)
+}
+
+// Old rows use the unauthenticated v1 format. Re-encrypt them once with their
+// owner as AAD so copying a ciphertext row stops revealing its value.
+export async function migrateLegacyEncrypted(db: Db, key: Buffer): Promise<number> {
+  let migrated = 0
+
+  const settings = await db.execute('SELECT agent_id, ciphertext FROM agent_settings')
+  for (const row of settings.rows) {
+    const payload = String(row.ciphertext)
+    const agentId = String(row.agent_id)
+    if (!payload.startsWith('v1.')) {
+      decryptSecret(payload, key, settingsAad(agentId))
+      continue
+    }
+    const plain = decryptSecret(payload, key)
+    await db.execute({
+      sql: 'UPDATE agent_settings SET ciphertext = ? WHERE agent_id = ?',
+      args: [encryptSecret(plain, key, settingsAad(agentId)), agentId],
+    })
+    migrated++
+  }
+
+  const secrets = await db.execute('SELECT agent_id, name, ciphertext FROM agent_secrets')
+  for (const row of secrets.rows) {
+    const payload = String(row.ciphertext)
+    const agentId = String(row.agent_id)
+    const name = String(row.name)
+    if (!payload.startsWith('v1.')) {
+      decryptSecret(payload, key, secretAad(agentId, name))
+      continue
+    }
+    const plain = decryptSecret(payload, key)
+    await db.execute({
+      sql: 'UPDATE agent_secrets SET ciphertext = ? WHERE agent_id = ? AND name = ?',
+      args: [encryptSecret(plain, key, secretAad(agentId, name)), agentId, name],
+    })
+    migrated++
+  }
+
+  const config = await db.execute('SELECT key, value FROM app_config WHERE secret = 1')
+  for (const row of config.rows) {
+    const payload = String(row.value)
+    const configKey = String(row.key)
+    if (!payload.startsWith('v1.')) {
+      decryptSecret(payload, key, configAad(configKey))
+      continue
+    }
+    const plain = decryptSecret(payload, key)
+    await db.execute({
+      sql: 'UPDATE app_config SET value = ? WHERE key = ?',
+      args: [encryptSecret(plain, key, configAad(configKey)), configKey],
+    })
+    migrated++
+  }
+
+  return migrated
 }
 
 export async function setTelegramConfig(
@@ -317,7 +385,7 @@ export async function listRequests(
 ): Promise<UserRequest[]> {
   const result = await db.execute({
     sql: `SELECT * FROM requests${status === undefined ? '' : ' WHERE status = ?'}
-          ORDER BY created_at ASC LIMIT 100`,
+          ORDER BY created_at ${status === undefined ? 'DESC' : 'ASC'} LIMIT 100`,
     args: status === undefined ? [] : [status],
   })
   return result.rows.map((row) => ({
@@ -337,7 +405,9 @@ export async function setRequestStatus(
   id: string,
   status: RequestStatus,
 ): Promise<boolean> {
-  if (!REQUEST_STATUSES.includes(status)) throw new Error(`Invalid request status: ${status}`)
+  if (!REQUEST_STATUSES.includes(status)) {
+    throw new ValidationError(400, `Invalid request status: ${status}`)
+  }
   const result = await db.execute({
     sql: 'UPDATE requests SET status = ?, updated_at = ? WHERE id = ?',
     args: [status, new Date().toISOString(), id],
@@ -416,7 +486,7 @@ export async function listAgentMessages(
 ): Promise<AgentMessage[]> {
   const result = await db.execute({
     sql: `SELECT * FROM agent_messages WHERE to_agent = ?${status === undefined ? '' : ' AND status = ?'}
-          ORDER BY created_at ASC LIMIT 100`,
+          ORDER BY created_at ${status === undefined ? 'DESC' : 'ASC'} LIMIT 100`,
     args: status === undefined ? [agentId] : [agentId, status],
   })
   return result.rows.map(toMessage)

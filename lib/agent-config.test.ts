@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { generateSecretKey, parseSecretKey } from './crypto.ts'
+import { encryptSecret, generateSecretKey, parseSecretKey } from './crypto.ts'
 import { withTestDb } from './test-db.ts'
 import { registerAgent } from './agents.ts'
 import {
@@ -18,6 +18,7 @@ import {
   listPendingTelegramMessages,
   listRequests,
   markAgentMessageRead,
+  migrateLegacyEncrypted,
   markTelegramAttempt,
   markTelegramSent,
   queueTelegramMessage,
@@ -150,6 +151,93 @@ test('messages are scoped to the recipient and can be read', async () => {
     expect(await markAgentMessageRead(db, 'sekar', message.id)).toBe(false)
     expect(await markAgentMessageRead(db, 'raka', message.id)).toBe(true)
     expect((await listAgentMessages(db, 'raka', 'new')).length).toBe(0)
+  })
+})
+
+test('moving ciphertext to another agent does not reveal it', async () => {
+  await withTestDb(async (db) => {
+    const secretKey = key()
+    await setAgentSecret(db, 'agent-a', 'gemini_key', 'super-secret', 'api_key', secretKey)
+    await db.execute({
+      sql: "UPDATE agent_secrets SET agent_id = 'agent-b' WHERE agent_id = 'agent-a' AND name = 'gemini_key'",
+      args: [],
+    })
+    await expect(getAgentSecret(db, 'agent-b', 'gemini_key', secretKey)).rejects.toThrow()
+    await setAgentSettings(db, 'agent-a', { profile: 'rahasia' }, secretKey)
+    await db.execute({
+      sql: "UPDATE agent_settings SET agent_id = 'agent-b' WHERE agent_id = 'agent-a'",
+      args: [],
+    })
+    await expect(getAgentSettings(db, 'agent-b', secretKey)).rejects.toThrow()
+  })
+})
+
+test('legacy v1 rows are re-encrypted under their owner on startup migration', async () => {
+  await withTestDb(async (db) => {
+    const secretKey = key()
+    const legacySecret = encryptSecret('lama-secret', secretKey)
+    const legacySettings = encryptSecret(JSON.stringify({ style: 'lama' }), secretKey)
+    const legacyToken = encryptSecret('bot-token', secretKey)
+    await db.execute({
+      sql: "INSERT INTO agent_secrets (agent_id, name, type, ciphertext, updated_at) VALUES ('agent-a', 'k', 'api_key', ?, '2026-01-01T00:00:00.000Z')",
+      args: [legacySecret],
+    })
+    await db.execute({
+      sql: "INSERT INTO agent_settings (agent_id, ciphertext, updated_at) VALUES ('agent-a', ?, '2026-01-01T00:00:00.000Z')",
+      args: [legacySettings],
+    })
+    await db.execute({
+      sql: "INSERT INTO app_config (key, value, secret, updated_at) VALUES ('telegram_bot_token', ?, 1, '2026-01-01T00:00:00.000Z')",
+      args: [legacyToken],
+    })
+
+    expect(await migrateLegacyEncrypted(db, secretKey)).toBe(3)
+    expect(await getAgentSecret(db, 'agent-a', 'k', secretKey)).toBe('lama-secret')
+    expect(await getAgentSettings(db, 'agent-a', secretKey)).toEqual({ style: 'lama' })
+    expect(await getAppConfig(db, 'telegram_bot_token', secretKey)).toBe('bot-token')
+    expect(await migrateLegacyEncrypted(db, secretKey)).toBe(0)
+    await expect(migrateLegacyEncrypted(db, key())).rejects.toThrow()
+
+    const stored = await db.execute("SELECT ciphertext FROM agent_secrets WHERE agent_id = 'agent-a' AND name = 'k'")
+    expect(String(stored.rows[0].ciphertext).startsWith('v2.')).toBe(true)
+    await db.execute({ sql: "UPDATE agent_secrets SET agent_id = 'agent-b' WHERE agent_id = 'agent-a'", args: [] })
+    await expect(getAgentSecret(db, 'agent-b', 'k', secretKey)).rejects.toThrow()
+  })
+})
+
+test('profiles >100 rows show newest without status and oldest queue with status', async () => {
+  await withTestDb(async (db) => {
+    const base = Date.parse('2026-01-01T00:00:00.000Z')
+    const requestStatements = Array.from({ length: 101 }, (_, index) => ({
+      sql: `INSERT INTO requests (id, source, body, status, created_at, updated_at)
+            VALUES (?, 'telegram', 'isi', 'new', ?, ?)`,
+      args: [
+        `r-${String(index).padStart(3, '0')}`,
+        new Date(base + index * 1000).toISOString(),
+        new Date(base + index * 1000).toISOString(),
+      ],
+    }))
+    const messageStatements = Array.from({ length: 101 }, (_, index) => ({
+      sql: `INSERT INTO agent_messages (id, to_agent, body, status, created_at)
+            VALUES (?, 'raka', 'isi', 'new', ?)`,
+      args: [
+        `m-${String(index).padStart(3, '0')}`,
+        new Date(base + index * 1000).toISOString(),
+      ],
+    }))
+    await db.batch([...requestStatements, ...messageStatements], 'write')
+
+    const requests = await listRequests(db)
+    expect(requests).toHaveLength(100)
+    expect(requests[0].id).toBe('r-100')
+    expect((await listRequests(db, 'new'))[0].id).toBe('r-000')
+    expect(await markAgentMessageRead(db, 'raka', 'm-000')).toBe(true)
+    expect((await listAgentMessages(db, 'raka', 'new')).some((m) => m.id === 'm-100')).toBe(true)
+
+    const messages = await listAgentMessages(db, 'raka')
+    expect(messages).toHaveLength(100)
+    expect(messages[0].id).toBe('m-100')
+    expect((await listAgentMessages(db, 'raka', 'new'))[0].id).toBe('m-001')
   })
 })
 
