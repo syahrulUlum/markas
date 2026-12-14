@@ -1,6 +1,6 @@
 import { createDb, migrate, type Db } from '../lib/db.ts'
 import { getAgentByName, listAgents, registerAgent, setAgentStatus } from '../lib/agents.ts'
-import { issueAgentToken, setTelegramConfig } from '../lib/agent-config.ts'
+import { agentHasToken, issueAgentToken, setTelegramConfig } from '../lib/agent-config.ts'
 import { parseSecretKey } from '../lib/crypto.ts'
 import {
   addDependency,
@@ -153,7 +153,9 @@ async function agentCommand(db: Db, sub: string | undefined, rest: string[], fla
       seat: intFlag(flags, 'seat'),
     })
     console.log(`Agent terdaftar: ${agent.name} (${agent.id})`)
-    console.log(`Jika belum punya token: markas agent token ${agent.name}`)
+    if (!(await agentHasToken(db, agent.id))) {
+      console.log(`Jika belum punya token: markas agent token ${agent.name}`)
+    }
     return
   }
 
@@ -262,6 +264,7 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
       agent: stringFlag(flags, 'agent'),
       status: statusFlag as TaskStatus | undefined,
     })
+    const agentNames = new Map((await listAgents(db)).map((agent) => [agent.id, agent.name]))
     printList(
       tasks,
       flags,
@@ -271,7 +274,7 @@ async function taskCommand(db: Db, sub: string | undefined, rest: string[], flag
         status: task.status,
         priority: task.priority,
         title: task.title,
-        assignee: task.assignee,
+        assignee: task.assignee === null ? null : (agentNames.get(task.assignee) ?? task.assignee),
         dueAt: humanTime(task.dueAt),
       }),
     )
@@ -305,18 +308,20 @@ async function calCommand(db: Db, sub: string | undefined, rest: string[], flags
       from: stringFlag(flags, 'from'),
       to: stringFlag(flags, 'to'),
     })
+    const agentNames = new Map((await listAgents(db)).map((agent) => [agent.id, agent.name]))
+    const taskTitles = new Map((await listTasks(db)).map((task) => [task.id, task.title]))
     printList(
       events,
       flags,
-      ['id', 'startAt', 'endAt', 'title', 'kind', 'agentId', 'taskId'],
+      ['id', 'startAt', 'endAt', 'title', 'kind', 'agent', 'task'],
       (event) => ({
         id: event.id,
         startAt: humanTime(event.startAt),
         endAt: humanTime(event.endAt),
         title: event.title,
         kind: event.kind,
-        agentId: event.agentId,
-        taskId: event.taskId,
+        agent: event.agentId === null ? null : (agentNames.get(event.agentId) ?? event.agentId),
+        task: event.taskId === null ? null : (taskTitles.get(event.taskId) ?? event.taskId),
       }),
     )
     return

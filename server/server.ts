@@ -7,6 +7,7 @@ import { handlePrivateApi, isPrivateApiPath } from './private-api.ts'
 
 const DEFAULT_DIST = fileURLToPath(new URL('../dist', import.meta.url))
 const SNAPSHOT_TTL_MS = 2_000
+const VERSION = '0.1.0'
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost'])
 
 export interface CreateServerOptions {
@@ -22,6 +23,7 @@ export function createServer(options: CreateServerOptions): { server: Server<und
   const secretKey = options.secretKey
   const startedAt = new Date().toISOString()
   const root = distDir === '' ? null : resolve(distDir)
+  const assetsRoot = root === null ? null : resolve(root, 'assets')
   let cachedSnapshot: { body: string; at: number } | null = null
 
   async function serveStatic(pathname: string): Promise<Response> {
@@ -41,9 +43,10 @@ export function createServer(options: CreateServerOptions): { server: Server<und
     if (requested !== root) {
       const file = Bun.file(requested)
       if (await file.exists()) {
-        const headers = decoded.startsWith('/assets/')
-          ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
-          : undefined
+        const headers =
+          assetsRoot !== null && requested.startsWith(assetsRoot + sep)
+            ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
+            : undefined
         return new Response(file, headers === undefined ? undefined : { headers })
       }
       if (/\.[a-z0-9]+$/i.test(decoded)) {
@@ -83,7 +86,7 @@ export function createServer(options: CreateServerOptions): { server: Server<und
         }
 
         if (pathname === '/api/health') {
-          return Response.json({ ok: true, version: '2.0.0', startedAt })
+          return Response.json({ ok: true, version: VERSION, startedAt })
         }
 
         if (pathname === '/api/snapshot') {

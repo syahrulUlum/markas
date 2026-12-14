@@ -25,6 +25,10 @@ test('only allowlisted telegram chats become requests, and replays are ignored',
 
     expect(await handleTelegramUpdates(db, secretKey, config, updates)).toBe(13)
     expect((await listRequests(db)).map((request) => request.id)).toEqual([
+      telegramRequestId(123, 3),
+      telegramRequestId(123, 1),
+    ])
+    expect((await listRequests(db, 'new')).map((request) => request.id)).toEqual([
       telegramRequestId(123, 1),
       telegramRequestId(123, 3),
     ])

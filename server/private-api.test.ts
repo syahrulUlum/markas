@@ -89,6 +89,74 @@ test('private API isolates settings and secrets per agent token', async () => {
   })
 })
 
+test('private API maps input validation errors to 4xx instead of 500', async () => {
+  await withTestDb(async (db) => {
+    const secretKey = parseSecretKey(generateSecretKey())
+    const boss = await registerAgent(db, { name: 'bos', orchestrator: true })
+    const raka = await registerAgent(db, { name: 'raka' })
+    const bossToken = await issueAgentToken(db, boss.id)
+    const rakaToken = await issueAgentToken(db, raka.id)
+    const { server, url } = createServer({ db, secretKey, port: 0, distDir: '' })
+    try {
+      expect(
+        (
+          await call(url, '/api/me/secrets/Bad%20Name', {
+            token: rakaToken,
+            method: 'PUT',
+            body: { value: 'x' },
+          })
+        ).status,
+      ).toBe(400)
+      expect(
+        (
+          await call(url, '/api/me/secrets/ok', {
+            token: rakaToken,
+            method: 'PUT',
+            body: { value: 'x', type: 'Bad Type' },
+          })
+        ).status,
+      ).toBe(400)
+      expect(
+        (
+          await call(url, '/api/me/secrets/ok', {
+            token: rakaToken,
+            method: 'PUT',
+            body: { value: 'x'.repeat(17 * 1024) },
+          })
+        ).status,
+      ).toBe(413)
+      expect(
+        (
+          await call(url, '/api/me/settings', {
+            token: rakaToken,
+            method: 'PUT',
+            body: { settings: { blob: 'x'.repeat(33 * 1024) } },
+          })
+        ).status,
+      ).toBe(413)
+      expect(
+        (
+          await call(url, '/api/messages', {
+            token: bossToken,
+            method: 'POST',
+            body: { to: 'raka', body: 'x'.repeat(17 * 1024) },
+          })
+        ).status,
+      ).toBe(413)
+      expect(
+        (
+          await call(url, '/api/me/secrets/%E0%A4%A', {
+            token: rakaToken,
+            method: 'DELETE',
+          })
+        ).status,
+      ).toBe(400)
+    } finally {
+      server.stop(true)
+    }
+  })
+})
+
 test('orchestrator own endpoints and agent messages', async () => {
   await withTestDb(async (db) => {
       const secretKey = parseSecretKey(generateSecretKey())
@@ -133,7 +201,7 @@ test('orchestrator own endpoints and agent messages', async () => {
         ).toMatchObject({ status: 201 })
         expect(await call(url, '/api/me/messages?status=new', { token: rakaToken })).toMatchObject({
           status: 200,
-          body: { messages: [{ body: 'Kirim data ABC', fromAgent: boss.id }] },
+          body: { messages: [{ body: 'Kirim data ABC', fromAgent: boss.id, fromName: 'bos' }] },
         })
         expect(await call(url, '/api/me/messages?status=new', { token: bossToken })).toMatchObject({
           status: 200,

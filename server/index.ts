@@ -1,5 +1,6 @@
-import { parseSecretKey } from '../lib/crypto.ts'
+import { migrateLegacyEncrypted } from '../lib/agent-config.ts'
 import { createDb, migrate } from '../lib/db.ts'
+import { loadServerSecretKey } from '../lib/secret-key.ts'
 import { createServer } from './server.ts'
 import { startTelegramWorkers } from './telegram.ts'
 
@@ -7,10 +8,18 @@ const db = createDb()
 await migrate(db)
 
 let secretKey: Buffer | undefined
-try {
-  secretKey = parseSecretKey()
-} catch {
-  console.warn('MARKAS_SECRET_KEY is not set: private agent API and Telegram are disabled.')
+const loaded = loadServerSecretKey()
+if (loaded.warning) console.warn(loaded.warning)
+if (loaded.key) {
+  try {
+    await migrateLegacyEncrypted(db, loaded.key)
+    secretKey = loaded.key
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    console.error(
+      `MARKAS_SECRET_KEY cannot decrypt existing private data (${detail}): private agent API and Telegram are disabled.`,
+    )
+  }
 }
 
 const { url } = createServer({

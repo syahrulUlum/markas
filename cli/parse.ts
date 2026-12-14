@@ -1,5 +1,7 @@
 export type Flags = Record<string, string | true>
 
+const BOOLEAN_FLAGS = new Set(['json', 'help', 'orchestrator'])
+
 export interface ParsedArgs {
   words: string[]
   flags: Flags
@@ -18,17 +20,31 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
     const equals = token.indexOf('=')
     if (equals !== -1) {
-      flags[token.slice(2, equals)] = token.slice(equals + 1)
+      const key = token.slice(2, equals)
+      const value = token.slice(equals + 1)
+      if (BOOLEAN_FLAGS.has(key)) {
+        if (value === 'true') flags[key] = true
+        else if (value !== 'false') {
+          throw new Error(`--${key} hanya menerima true atau false.`)
+        }
+        continue
+      }
+      flags[key] = value
       continue
     }
 
+    const key = token.slice(2)
+    if (BOOLEAN_FLAGS.has(key)) {
+      flags[key] = true
+      continue
+    }
     const next = argv[index + 1]
     if (next !== undefined && !next.startsWith('--')) {
-      flags[token.slice(2)] = next
+      flags[key] = next
       index++
       continue
     }
-    flags[token.slice(2)] = true
+    flags[key] = true
   }
 
   return { words, flags }

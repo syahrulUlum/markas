@@ -13,7 +13,13 @@ test('serves health and snapshot without secrets', async () => {
     try {
       expect(server.hostname).toBe('127.0.0.1')
       expect(url).toBe(`http://127.0.0.1:${server.port}`)
-      expect(await (await fetch(`${url}/api/health`)).json()).toMatchObject({ ok: true })
+      const pkg = (await Bun.file(new URL('../package.json', import.meta.url)).json()) as {
+        version: string
+      }
+      expect(await (await fetch(`${url}/api/health`)).json()).toMatchObject({
+        ok: true,
+        version: pkg.version,
+      })
       const response = await fetch(`${url}/api/snapshot`)
       const body = await response.text()
       expect(response.headers.get('cache-control')).toBe('no-store')
@@ -50,6 +56,12 @@ test('serves the dist index with SPA fallback and static assets', async () => {
       const chunk = await fetch(`${url}/assets/chunk-abc.js`)
       expect(chunk.headers.get('cache-control')).toContain('immutable')
       expect(await chunk.text()).toBe('console.log("chunk")')
+
+      const escaped = await fetch(`${url}/assets/%2e%2e%2fapp.js`)
+      expect(await escaped.text()).toBe('console.log("markas")')
+      expect(escaped.headers.get('cache-control') ?? '').not.toContain('immutable')
+      const indexEscape = await fetch(`${url}/assets/%2e%2e%2findex.html`)
+      expect(indexEscape.headers.get('cache-control') ?? '').not.toContain('immutable')
 
       const missAsset = await fetch(`${url}/missing.js`)
       expect(missAsset.status).toBe(404)

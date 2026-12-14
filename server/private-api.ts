@@ -1,4 +1,4 @@
-import { getAgentById, getAgentByName } from '../lib/agents.ts'
+import { getAgentByName, listAgents } from '../lib/agents.ts'
 import type { Agent } from '../lib/types.ts'
 import {
   deleteAgentSecret,
@@ -19,6 +19,7 @@ import {
   type RequestStatus,
 } from '../lib/agent-config.ts'
 import type { Db } from '../lib/db.ts'
+import { ValidationError } from '../lib/errors.ts'
 
 const REQUEST_STATUSES: RequestStatus[] = ['new', 'processing', 'waiting', 'done', 'failed']
 const BODY_MAX_BYTES = 64 * 1024
@@ -61,6 +62,14 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 function method(request: Request, ...allowed: string[]): void {
   if (!allowed.includes(request.method)) {
     throw new ApiError(405, 'Method not allowed')
+  }
+}
+
+function decodeSegment(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    throw new ApiError(400, 'Invalid URL encoding')
   }
 }
 
@@ -141,7 +150,7 @@ export async function handlePrivateApi(
     const secretMatch = /^\/api\/me\/secrets\/([^/]+)$/.exec(pathname)
     if (secretMatch) {
       method(request, 'PUT', 'DELETE')
-      const name = decodeURIComponent(secretMatch[1])
+      const name = decodeSegment(secretMatch[1])
       if (request.method === 'DELETE') {
         if (!(await deleteAgentSecret(db, agent.id, name))) {
           throw new ApiError(404, 'Secret not found')
@@ -157,12 +166,7 @@ export async function handlePrivateApi(
     const revealMatch = /^\/api\/me\/secrets\/([^/]+)\/reveal$/.exec(pathname)
     if (revealMatch) {
       method(request, 'POST')
-      const value = await getAgentSecret(
-        db,
-        agent.id,
-        decodeURIComponent(revealMatch[1]),
-        secretKey,
-      )
+      const value = await getAgentSecret(db, agent.id, decodeSegment(revealMatch[1]), secretKey)
       if (value === null) throw new ApiError(404, 'Secret not found')
       return json({ value })
     }
@@ -174,19 +178,11 @@ export async function handlePrivateApi(
         throw new ApiError(400, 'Invalid message status')
       }
       const messages = await listAgentMessages(db, agent.id, status)
-      const names = new Map<string, string>()
-      for (const message of messages) {
-        if (message.fromAgent !== null && !names.has(message.fromAgent)) {
-          names.set(
-            message.fromAgent,
-            (await getAgentById(db, message.fromAgent))?.name ?? message.fromAgent,
-          )
-        }
-      }
+      const names = new Map((await listAgents(db)).map((entry) => [entry.id, entry.name]))
       return json({
         messages: messages.map((message) => ({
           ...message,
-          fromName: message.fromAgent === null ? null : names.get(message.fromAgent) ?? null,
+          fromName: message.fromAgent === null ? null : (names.get(message.fromAgent) ?? null),
         })),
       })
     }
@@ -194,7 +190,7 @@ export async function handlePrivateApi(
     const readMatch = /^\/api\/me\/messages\/([^/]+)\/read$/.exec(pathname)
     if (readMatch) {
       method(request, 'POST')
-      if (!(await markAgentMessageRead(db, agent.id, decodeURIComponent(readMatch[1])))) {
+      if (!(await markAgentMessageRead(db, agent.id, decodeSegment(readMatch[1])))) {
         throw new ApiError(404, 'Message not found')
       }
       return json({ ok: true })
@@ -236,7 +232,7 @@ export async function handlePrivateApi(
       orchestratorOnly(agent)
       const payload = await readJson(request)
       const status = requestStatus(payload.status)
-      if (!(await setRequestStatus(db, decodeURIComponent(requestStatusMatch[1]), status))) {
+      if (!(await setRequestStatus(db, decodeSegment(requestStatusMatch[1]), status))) {
         throw new ApiError(404, 'Request not found')
       }
       return json({ ok: true })
@@ -268,6 +264,7 @@ export async function handlePrivateApi(
     return json({ error: 'Not found' }, 404)
   } catch (error) {
     if (error instanceof ApiError) return json({ error: error.message }, error.status)
+    if (error instanceof ValidationError) return json({ error: error.message }, error.status)
     return json({ error: 'Internal error' }, 500)
   }
 }
