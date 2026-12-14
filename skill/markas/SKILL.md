@@ -18,6 +18,8 @@ bun run markas <command> [args] [--flags]
 bun run markas --help
 ```
 
+Full setup, environment, and command reference: [AGENTS.md](../../AGENTS.md).
+
 Read commands accept `--json` for machine-readable output: `agent list`, `task list`, `cal list`.
 Task commands, `note --task`, and `cal add --task` accept unique task-ID prefixes; `agent status --task`
 requires the full task ID. Agent commands otherwise take the agent name.

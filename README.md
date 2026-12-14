@@ -15,6 +15,9 @@ agents, and activity feed. The UI is read-only — agents write through `markas`
 
 All times are Asia/Jakarta. Agent names are lowercase letters, digits, `_`, or `-` (max 32 chars).
 
+For the complete install, environment, CLI, private-data, Telegram, and troubleshooting guide for
+agents, see [AGENTS.md](AGENTS.md).
+
 ## Requirements
 
 - [Bun](https://bun.sh) 1.4+
@@ -104,8 +107,8 @@ the private agent API and Telegram are disabled.
 | --- | --- | --- |
 | `TURSO_DATABASE_URL` | — (required) | Turso/libSQL URL, or `file:.data/dev.db` locally |
 | `TURSO_AUTH_TOKEN` | — | Turso token; omit for a local `file:` database |
-| `MARKAS_PRIVATE_DATABASE_URL` | `TURSO_DATABASE_URL` | Separate database for private settings/secrets; use a second Turso database in production |
-| `MARKAS_PRIVATE_AUTH_TOKEN` | `TURSO_AUTH_TOKEN` | Token for the private database |
+| `MARKAS_PRIVATE_DATABASE_URL` | `TURSO_DATABASE_URL` | Optional: separate database for private settings/secrets; use a second Turso database for isolation |
+| `MARKAS_PRIVATE_AUTH_TOKEN` | `TURSO_AUTH_TOKEN` | Optional: token for the private database |
 | `MARKAS_SECRET_KEY` | — | 32-byte base64url key from `bun run secret:key`; required for the private API and Telegram |
 | `TELEGRAM_BOT_TOKEN` | — | Optional; overrides the bot token stored by `markas telegram setup` |
 | `TELEGRAM_CHAT_ID` | — | Optional; overrides the allowlisted chat id stored in the private database |
