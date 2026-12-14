@@ -74,12 +74,11 @@ function stringField(payload: Record<string, unknown>, key: string): string {
 
 async function bearerAgent(
   request: Request,
-  boardDb: Db,
-  privateDb: Db,
+  db: Db,
 ): Promise<Agent> {
   const header = request.headers.get('authorization') ?? ''
   const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : ''
-  const agent = token === '' ? undefined : await findAgentByToken(boardDb, privateDb, token)
+  const agent = token === '' ? undefined : await findAgentByToken(db, token)
   if (!agent) throw new ApiError(401, 'Unauthorized')
   return agent
 }
@@ -98,14 +97,13 @@ function requestStatus(value: unknown): RequestStatus {
 export async function handlePrivateApi(
   request: Request,
   pathname: string,
-  boardDb: Db,
-  privateDb: Db,
+  db: Db,
   secretKey: Buffer,
 ): Promise<Response | null> {
   if (!PRIVATE_API.test(pathname)) return null
 
   try {
-    const agent = await bearerAgent(request, boardDb, privateDb)
+    const agent = await bearerAgent(request, db)
 
     if (pathname === '/api/me') {
       method(request, 'GET')
@@ -123,7 +121,7 @@ export async function handlePrivateApi(
     if (pathname === '/api/me/settings') {
       method(request, 'GET', 'PUT')
       if (request.method === 'GET') {
-        const settings = (await getAgentSettings(privateDb, agent.id, secretKey)) ?? {}
+        const settings = (await getAgentSettings(db, agent.id, secretKey)) ?? {}
         return json({ settings })
       }
       const payload = await readJson(request)
@@ -131,13 +129,13 @@ export async function handlePrivateApi(
       if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) {
         throw new ApiError(400, 'settings must be a JSON object')
       }
-      await setAgentSettings(privateDb, agent.id, settings, secretKey)
+      await setAgentSettings(db, agent.id, settings, secretKey)
       return json({ ok: true })
     }
 
     if (pathname === '/api/me/secrets') {
       method(request, 'GET')
-      return json({ secrets: await listAgentSecrets(privateDb, agent.id) })
+      return json({ secrets: await listAgentSecrets(db, agent.id) })
     }
 
     const secretMatch = /^\/api\/me\/secrets\/([^/]+)$/.exec(pathname)
@@ -145,14 +143,14 @@ export async function handlePrivateApi(
       method(request, 'PUT', 'DELETE')
       const name = decodeURIComponent(secretMatch[1])
       if (request.method === 'DELETE') {
-        if (!(await deleteAgentSecret(privateDb, agent.id, name))) {
+        if (!(await deleteAgentSecret(db, agent.id, name))) {
           throw new ApiError(404, 'Secret not found')
         }
         return json({ ok: true })
       }
       const payload = await readJson(request)
       const type = typeof payload.type === 'string' ? payload.type : 'api_key'
-      await setAgentSecret(privateDb, agent.id, name, stringField(payload, 'value'), type, secretKey)
+      await setAgentSecret(db, agent.id, name, stringField(payload, 'value'), type, secretKey)
       return json({ ok: true })
     }
 
@@ -160,7 +158,7 @@ export async function handlePrivateApi(
     if (revealMatch) {
       method(request, 'POST')
       const value = await getAgentSecret(
-        privateDb,
+        db,
         agent.id,
         decodeURIComponent(revealMatch[1]),
         secretKey,
@@ -175,13 +173,13 @@ export async function handlePrivateApi(
       if (status !== undefined && status !== 'new' && status !== 'read') {
         throw new ApiError(400, 'Invalid message status')
       }
-      const messages = await listAgentMessages(privateDb, agent.id, status)
+      const messages = await listAgentMessages(db, agent.id, status)
       const names = new Map<string, string>()
       for (const message of messages) {
         if (message.fromAgent !== null && !names.has(message.fromAgent)) {
           names.set(
             message.fromAgent,
-            (await getAgentById(boardDb, message.fromAgent))?.name ?? message.fromAgent,
+            (await getAgentById(db, message.fromAgent))?.name ?? message.fromAgent,
           )
         }
       }
@@ -196,7 +194,7 @@ export async function handlePrivateApi(
     const readMatch = /^\/api\/me\/messages\/([^/]+)\/read$/.exec(pathname)
     if (readMatch) {
       method(request, 'POST')
-      if (!(await markAgentMessageRead(privateDb, agent.id, decodeURIComponent(readMatch[1])))) {
+      if (!(await markAgentMessageRead(db, agent.id, decodeURIComponent(readMatch[1])))) {
         throw new ApiError(404, 'Message not found')
       }
       return json({ ok: true })
@@ -206,16 +204,16 @@ export async function handlePrivateApi(
       method(request, 'POST')
       const payload = await readJson(request)
       const targetName = stringField(payload, 'to')
-      const target = await getAgentByName(boardDb, targetName).catch(() => null)
+      const target = await getAgentByName(db, targetName).catch(() => null)
       if (!target) throw new ApiError(404, 'Unknown agent')
       const requestId =
         typeof payload.requestId === 'string' && payload.requestId !== ''
           ? payload.requestId
           : undefined
-      if (requestId !== undefined && (await getRequest(privateDb, requestId)) === null) {
+      if (requestId !== undefined && (await getRequest(db, requestId)) === null) {
         throw new ApiError(400, 'Unknown request')
       }
-      const message = await sendAgentMessage(privateDb, {
+      const message = await sendAgentMessage(db, {
         fromAgent: agent.id,
         toAgent: target.id,
         body: stringField(payload, 'body'),
@@ -229,7 +227,7 @@ export async function handlePrivateApi(
       orchestratorOnly(agent)
       const statusParam = new URL(request.url).searchParams.get('status')
       const status = statusParam === null ? undefined : requestStatus(statusParam)
-      return json({ requests: await listRequests(privateDb, status) })
+      return json({ requests: await listRequests(db, status) })
     }
 
     const requestStatusMatch = /^\/api\/requests\/([^/]+)\/status$/.exec(pathname)
@@ -238,7 +236,7 @@ export async function handlePrivateApi(
       orchestratorOnly(agent)
       const payload = await readJson(request)
       const status = requestStatus(payload.status)
-      if (!(await setRequestStatus(privateDb, decodeURIComponent(requestStatusMatch[1]), status))) {
+      if (!(await setRequestStatus(db, decodeURIComponent(requestStatusMatch[1]), status))) {
         throw new ApiError(404, 'Request not found')
       }
       return json({ ok: true })
@@ -255,15 +253,15 @@ export async function handlePrivateApi(
           : undefined
       let chatId: string | null = null
       if (requestId !== undefined) {
-        const request = await getRequest(privateDb, requestId)
+        const request = await getRequest(db, requestId)
         if (!request) throw new ApiError(400, 'Unknown request')
         chatId = request.chatId
       }
       if (chatId === null || chatId === undefined) {
-        chatId = await getTelegramChatId(privateDb, secretKey)
+        chatId = await getTelegramChatId(db, secretKey)
       }
       if (!chatId) throw new ApiError(400, 'Telegram chat id is not configured')
-      const id = await queueTelegramMessage(privateDb, { requestId, chatId, body })
+      const id = await queueTelegramMessage(db, { requestId, chatId, body })
       return json({ id }, 201)
     }
 

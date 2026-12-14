@@ -209,14 +209,13 @@ export async function agentHasToken(db: Db, agentId: string): Promise<boolean> {
 }
 
 export async function findAgentByToken(
-  boardDb: Db,
-  privateDb: Db,
+  db: Db,
   token: string,
 ): Promise<Agent | undefined> {
-  const row = await one(privateDb, 'SELECT agent_id FROM agent_tokens WHERE token_hash = ?', [
+  const row = await one(db, 'SELECT agent_id FROM agent_tokens WHERE token_hash = ?', [
     hashAgentToken(token),
   ])
-  return row ? getAgentById(boardDb, String(row.agent_id)) : undefined
+  return row ? getAgentById(db, String(row.agent_id)) : undefined
 }
 
 export async function setAppConfig(

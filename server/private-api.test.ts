@@ -7,7 +7,7 @@ import {
   setTelegramConfig,
 } from '../lib/agent-config.ts'
 import { generateSecretKey, parseSecretKey } from '../lib/crypto.ts'
-import { withTestDb, withTestPrivateDb } from '../lib/test-db.ts'
+import { withTestDb } from '../lib/test-db.ts'
 import { createServer } from './server.ts'
 
 async function call(
@@ -28,16 +28,14 @@ async function call(
 }
 
 test('private API isolates settings and secrets per agent token', async () => {
-  await withTestDb(async (board) => {
-    await withTestPrivateDb(async (privateDb) => {
+  await withTestDb(async (db) => {
       const secretKey = parseSecretKey(generateSecretKey())
-      const raka = await registerAgent(board, { name: 'raka' })
-      const sekar = await registerAgent(board, { name: 'sekar' })
-      const rakaToken = await issueAgentToken(privateDb, raka.id)
-      const sekarToken = await issueAgentToken(privateDb, sekar.id)
+      const raka = await registerAgent(db, { name: 'raka' })
+      const sekar = await registerAgent(db, { name: 'sekar' })
+      const rakaToken = await issueAgentToken(db, raka.id)
+      const sekarToken = await issueAgentToken(db, sekar.id)
       const { server, url } = createServer({
-        db: board,
-        privateDb,
+        db,
         secretKey,
         port: 0,
         distDir: '',
@@ -64,7 +62,7 @@ test('private API isolates settings and secrets per agent token', async () => {
           body: { settings: {} },
         })
 
-        await setAgentSecret(privateDb, raka.id, 'gemini_key', 'super-secret', 'api_key', secretKey)
+        await setAgentSecret(db, raka.id, 'gemini_key', 'super-secret', 'api_key', secretKey)
         expect(await call(url, '/api/me/secrets', { token: rakaToken })).toMatchObject({
           status: 200,
           body: {
@@ -88,28 +86,25 @@ test('private API isolates settings and secrets per agent token', async () => {
       } finally {
         server.stop(true)
       }
-    })
   })
 })
 
 test('orchestrator own endpoints and agent messages', async () => {
-  await withTestDb(async (board) => {
-    await withTestPrivateDb(async (privateDb) => {
+  await withTestDb(async (db) => {
       const secretKey = parseSecretKey(generateSecretKey())
-      const boss = await registerAgent(board, { name: 'bos', orchestrator: true })
-      const raka = await registerAgent(board, { name: 'raka' })
-      const bossToken = await issueAgentToken(privateDb, boss.id)
-      const rakaToken = await issueAgentToken(privateDb, raka.id)
-      await setTelegramConfig(privateDb, 'bot-token', '123', secretKey)
-      await createRequest(privateDb, {
+      const boss = await registerAgent(db, { name: 'bos', orchestrator: true })
+      const raka = await registerAgent(db, { name: 'raka' })
+      const bossToken = await issueAgentToken(db, boss.id)
+      const rakaToken = await issueAgentToken(db, raka.id)
+      await setTelegramConfig(db, 'bot-token', '123', secretKey)
+      await createRequest(db, {
         id: 'tg-123-1',
         chatId: '123',
         messageId: '1',
         body: 'Carikan data ABC',
       })
       const { server, url } = createServer({
-        db: board,
-        privateDb,
+        db,
         secretKey,
         port: 0,
         distDir: '',
@@ -162,6 +157,5 @@ test('orchestrator own endpoints and agent messages', async () => {
       } finally {
         server.stop(true)
       }
-    })
   })
 })

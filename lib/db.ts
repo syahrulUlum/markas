@@ -1,28 +1,41 @@
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { createClient, type Client } from '@libsql/client'
 
 export type Db = Client
 
+const LOCAL_URL = 'file:.data/dev.db'
+let warnedLocal = false
+
 export function createDb(
-  url = process.env.TURSO_DATABASE_URL,
+  url = process.env.TURSO_DATABASE_URL ||
+    (process.env.NODE_ENV === 'production' ? undefined : LOCAL_URL),
   authToken = process.env.TURSO_AUTH_TOKEN,
 ): Db {
-  if (!url) throw new Error('TURSO_DATABASE_URL is required')
+  if (!url) {
+    throw new Error(
+      'TURSO_DATABASE_URL is required in production (set NODE_ENV=production).',
+    )
+  }
+
+  if (url.startsWith('file:')) {
+    const filePath = url.slice('file:'.length)
+    if (filePath !== ':memory:') {
+      try {
+        mkdirSync(dirname(filePath), { recursive: true })
+      } catch {
+        // The driver will report a useful error if the path is still invalid.
+      }
+    }
+    if (!process.env.TURSO_DATABASE_URL && !warnedLocal) {
+      warnedLocal = true
+      console.warn(
+        'TURSO_DATABASE_URL is not set: using the local .data/dev.db database for development.',
+      )
+    }
+  }
+
   return createClient(authToken ? { url, authToken } : { url })
-}
-
-export function createPrivateDb(): Db {
-  const privateUrl = process.env.MARKAS_PRIVATE_DATABASE_URL || undefined
-  const url = privateUrl ?? process.env.TURSO_DATABASE_URL
-  const authToken =
-    privateUrl === undefined
-      ? process.env.TURSO_AUTH_TOKEN || undefined
-      : process.env.MARKAS_PRIVATE_AUTH_TOKEN || undefined
-  if (!url) throw new Error('MARKAS_PRIVATE_DATABASE_URL or TURSO_DATABASE_URL is required')
-  return createDb(url, authToken)
-}
-
-export function hasSeparatePrivateDb(): boolean {
-  return Boolean(process.env.MARKAS_PRIVATE_DATABASE_URL)
 }
 
 async function applySchema(db: Db, schemaUrl: URL): Promise<void> {
@@ -33,8 +46,5 @@ async function applySchema(db: Db, schemaUrl: URL): Promise<void> {
 
 export async function migrate(db: Db): Promise<void> {
   await applySchema(db, new URL('../db/schema.sql', import.meta.url))
-}
-
-export async function migratePrivate(db: Db): Promise<void> {
   await applySchema(db, new URL('../db/private-schema.sql', import.meta.url))
 }

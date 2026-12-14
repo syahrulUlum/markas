@@ -11,7 +11,6 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost'])
 
 export interface CreateServerOptions {
   db: Db
-  privateDb?: Db
   secretKey?: Buffer
   port?: number
   distDir?: string
@@ -20,7 +19,6 @@ export interface CreateServerOptions {
 
 export function createServer(options: CreateServerOptions): { server: Server<undefined>; url: string } {
   const { db, port = 3001, distDir = DEFAULT_DIST, hostname = '127.0.0.1' } = options
-  const privateDb = options.privateDb ?? db
   const secretKey = options.secretKey
   const startedAt = new Date().toISOString()
   const root = distDir === '' ? null : resolve(distDir)
@@ -75,7 +73,7 @@ export function createServer(options: CreateServerOptions): { server: Server<und
             )
           }
           return (
-            (await handlePrivateApi(request, pathname, db, privateDb, secretKey)) ??
+            (await handlePrivateApi(request, pathname, db, secretKey)) ??
             Response.json({ error: 'Not found' }, { status: 404 })
           )
         }

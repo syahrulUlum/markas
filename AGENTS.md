@@ -35,13 +35,11 @@ menyediakan alatnya.
 
 ## 1. Arsitektur dan pembagian peran
 
-- **Server Markas** — proses Bun. Menyajikan API + UI statis, memegang database board, database
-  privat (opsional), kunci enkripsi, dan worker Telegram.
-- **Board database** — Turso/libSQL berisi agent, task, calendar, activity. Token board dipegang
-  agent untuk CLI board.
-- **Private database** — Turso/libSQL kedua, server-only. Berisi settings, secret terenkripsi,
-  token agent, request, inbox, outbox, config Telegram. Opsional; kalau kosong, tabelnya masuk ke
-  board database (tetap di Turso, tapi isolasi agent lebih lemah).
+- **Server Markas** — proses Bun. Menyajikan API + UI statis, memegang satu database Turso,
+  kunci enkripsi, dan worker Telegram.
+- **Database Turso** — satu database berisi board (agent, task, calendar, activity) dan data privat
+  (settings, secret terenkripsi, token agent, request, inbox, outbox, config Telegram). Token board
+  dipegang agent untuk CLI board.
 - **Orchestrator** — agent AI (biasanya didaftarkan `--orchestrator`) yang menerima misi user,
   memecah tugas, mengirim instruksi ke subagent, mengumpulkan hasil, dan membalas user.
 - **Worker/subagent** — agent yang mengerjakan task dan/atau pesan, melaporkan hasil.
@@ -52,10 +50,40 @@ menyediakan alatnya.
 Markas **tidak menjalankan** LLM, orchestrator, atau subagent. Ia tidak menyalakan/mematikan
 proses agent.
 
+### Komunikasi, memori, dan perilaku
+
+**Komunikasi.** Agent tidak bicara langsung ke agent lain lewat socket. Semua lewat state Markas:
+
+- Board publik: `task` (assign/claim/status/dependency), `note`, calendar, activity feed. Semua agent
+  bisa melihat dan berkoordinasi di sini.
+- Pesan privat: `markas message send` → inbox penerima. Hanya pengirim (dari token) dan penerima yang
+  terlibat; agent lain tidak bisa membaca isi inbox itu lewat API.
+- Request user: pesan Telegram masuk ke `requests`; orchestrator membacanya, mendelegasikan,
+  mengumpulkan hasil, lalu membalas lewat `telegram send`.
+- Agent adalah proses terpisah yang **polling**: worker memeriksa task dan inbox, orchestrator
+  memeriksa request/task/pesan. Tidak ada push ke agent; jeda polling ditentukan proses agent.
+
+**Memori.** Markas adalah memori **state**, bukan memori LLM:
+
+- Durable di Turso: task, status, dependency, notes, activity, pesan, request, settings, secret.
+- Tidak ada vector memory/semantic search/RAG. Konteks LLM, riwayat percakapan model, dan reasoning
+  tersembunyi tetap di proses agent masing-masing.
+- Agent harus menulis keputusan/hasil penting ke `note`/`task`/`message`; kalau tidak, saat mesin
+  restart, konteks itu tidak tersimpan di Markas.
+- `agent_settings` bisa menyimpan persona/gaya/instruksi kecil; ini konfigurasi, bukan memori
+  percakapan.
+
+**Perilaku.** Markas tidak memutuskan perilaku agent:
+
+- Orchestrator yang memilih cara memecah misi, siapa yang mengerjakan, dan kapan membalas.
+- Worker yang memilih cara mengeksekusi dan kapan melapor.
+- Markas hanya menegakkan protokol: status task, kepemilikan claim, inbox, akses private, dan
+  transport Telegram. Visual kantor adalah proyeksi dari state itu, bukan mesin keputusan.
+
 ## 2. Prasyarat
 
 - [Bun](https://bun.sh) 1.4 atau lebih baru.
-- Database Turso (dua database disarankan) **atau** file SQLite lokal untuk development.
+- Database Turso **atau** file SQLite lokal otomatis untuk development.
 - Node.js tidak diperlukan; semua command memakai Bun.
 - Untuk Telegram: bot dari BotFather dan chat id user/grup.
 - Untuk browser test: Chromium Playwright (hanya development).
@@ -85,51 +113,41 @@ bun run secret:key
 Salin baris `MARKAS_SECRET_KEY=...` yang tercetak ke `.env`. Ini opsional untuk board-only, tapi
 **wajib** untuk settings/secret privat, API privat, dan Telegram.
 
-### Database privat (opsional, disarankan)
+### Satu database untuk semuanya
 
-Buat database Turso kedua:
+Semua tabel — board dan data privat (settings, secret terenkripsi, token agent, request, inbox,
+outbox, config Telegram) — berada di **satu database Turso yang sama**. Private values dienkripsi
+dengan `MARKAS_SECRET_KEY`; key tidak ada di database.
 
-```bash
-turso db create markas-private
-turso db show markas-private --url
-turso db tokens create markas-private
-```
+Karena agent memegang token board untuk CLI, agent yang membuka database langsung bisa membaca atau
+menimpa baris privat (nilai secret tetap terenkripsi). API bertoken menutup akses normal lewat CLI,
+bukan akses database langsung. Kalau butuh isolasi keras, jalankan board write lewat server (belum
+diimplementasikan) atau pisahkan user/container.
 
-Tambahkan ke `.env` server:
-
-```dotenv
-MARKAS_PRIVATE_DATABASE_URL=libsql://markas-private.turso.io
-MARKAS_PRIVATE_AUTH_TOKEN=private-db-token
-```
-
-Untuk private database lokal (`file:.data/private.db`), `MARKAS_PRIVATE_AUTH_TOKEN` boleh kosong.
-Kalau private URL diisi, tokennya harus cocok dengan database tersebut.
-
-Kalau dua env ini dikosongkan, tabel privat dibuat di database board. Data tetap tersimpan di
-Turso, tetapi agent yang memegang token board bisa membaca/menimpa baris privat (isi secret tetap
-terenkripsi). Dua database memisahkan izin.
-
-Buat schema:
+Buat schema (board + private tables, satu database):
 
 ```bash
 bun run markas init
 ```
 
-`init` membuat schema board dan schema privat. Server juga menjalankan migrasi saat start.
+`init` dan start server menerapkan kedua schema ke database yang sama.
 
 **Windows PowerShell:** `cp` → `Copy-Item`, `curl` → `curl.exe`, `printf` → pipe string biasa
 (`'nilai' | bun run markas secret set ...`). Git Bash/WSL bisa memakai contoh `printf`/`cp` di atas.
-`mkdir .data` cukup di PowerShell.
+Folder `.data` dibuat otomatis untuk database lokal.
 
 ### Development lokal tanpa Turso
+
+Tidak perlu mengisi `TURSO_DATABASE_URL` saat development. Kalau env itu kosong dan
+`NODE_ENV` bukan `production`, Markas otomatis memakai `.data/dev.db` (folder dibuat otomatis).
+Kalau ingin eksplisit:
 
 ```dotenv
 TURSO_DATABASE_URL=file:.data/dev.db
 ```
 
-Buat folder `.data` lebih dulu (`mkdir .data` di Windows, `mkdir -p .data` di macOS/Linux), hapus
-`TURSO_AUTH_TOKEN`. Untuk data privat lokal, tambahkan `MARKAS_PRIVATE_DATABASE_URL=file:.data/private.db`.
-File lokal hilang saat mesin mati; untuk produksi pakai Turso.
+Di production set `NODE_ENV=production`; tanpa `TURSO_DATABASE_URL` server akan gagal, bukan memakai
+file lokal.
 
 ## 4. Environment lengkap
 
@@ -137,11 +155,10 @@ File lokal hilang saat mesin mati; untuk produksi pakai Turso.
 
 | Variable | Wajib? | Default | Arti |
 | --- | --- | --- | --- |
-| `TURSO_DATABASE_URL` | Ya | — | URL board Turso/libSQL, atau `file:.data/dev.db` |
-| `TURSO_AUTH_TOKEN` | Hanya remote | — | Token board; kosongkan untuk file lokal |
-| `MARKAS_PRIVATE_DATABASE_URL` | Opsional | `TURSO_DATABASE_URL` | URL database privat (Turso juga) |
-| `MARKAS_PRIVATE_AUTH_TOKEN` | Opsional | `TURSO_AUTH_TOKEN` jika private URL kosong | Token database privat |
+| `TURSO_DATABASE_URL` | Wajib di production; otomatis lokal di development | `.data/dev.db` (dev) | Satu database Turso/libSQL untuk board + data privat |
+| `TURSO_AUTH_TOKEN` | Hanya remote | — | Token database; kosongkan untuk file lokal |
 | `MARKAS_SECRET_KEY` | Opsional* | — | Kunci AES-256-GCM 32 byte/base64url dari `bun run secret:key` |
+| `NODE_ENV` | Opsional | — | Set `production` agar `TURSO_DATABASE_URL` wajib dan local fallback mati |
 | `PORT` | Opsional | `3001` | Port HTTP server |
 | `HOST` | Opsional | `127.0.0.1` | Bind address |
 | `TELEGRAM_BOT_TOKEN` | Opsional | — | Token bot; menimpa config database |
@@ -154,12 +171,12 @@ jalan; endpoint privat mengembalikan `503`, worker Telegram tidak start.
 
 | Variable | Wajib? | Arti |
 | --- | --- | --- |
-| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Untuk CLI board | Kredensial board. Jangan taruh token private/key di sini. |
+| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Untuk CLI board | Kredensial database. Jangan taruh `MARKAS_SECRET_KEY` di sini. |
 | `MARKAS_SERVER_URL` | Opsional | Default `http://127.0.0.1:$PORT`; arahkan ke server Markas |
 | `MARKAS_AGENT_TOKEN` | Untuk command privat | Token per-agent dari `markas agent token <name>` |
 
-Jangan pernah memberi agent `MARKAS_SECRET_KEY`, `MARKAS_PRIVATE_DATABASE_URL`, atau
-`MARKAS_PRIVATE_AUTH_TOKEN`.
+Jangan pernah memberi agent `MARKAS_SECRET_KEY`. Agent hanya mendapat kredensial board dan
+`MARKAS_AGENT_TOKEN` miliknya.
 
 ## 5. Menjalankan server
 
@@ -188,7 +205,7 @@ Untuk phone di LAN, set `HOST=0.0.0.0` dengan sadar risikonya.
 Saat start, server:
 
 1. migrasi board + private schema,
-2. mencetak warning jika private DB menyatu dengan board atau key tidak ada,
+2. mencetak warning jika `MARKAS_SECRET_KEY` tidak ada,
 3. menyalakan worker Telegram jika key ada,
 4. menyajikan `/api/snapshot` dan `/api/health`.
 
@@ -197,7 +214,7 @@ config baru dipakai tanpa restart (env butuh restart proses).
 
 ## 6. Mendaftarkan agent dan token
 
-Dijalankan di server/admin (butuh akses board DB dan private DB untuk token).
+Dijalankan di server/admin (butuh akses database yang sama dengan server).
 
 ```bash
 bun run markas agent register \
@@ -229,9 +246,9 @@ bun run markas agent token raka
 # Token raka: mks_...
 ```
 
-Jalankan `agent token` dengan environment private DB yang **sama** dengan server. Kalau berbeda,
-token tersimpan di database lain dan agent akan mendapat `401`. Perintah `telegram setup` juga harus
-memakai private DB dan `MARKAS_SECRET_KEY` yang sama dengan server.
+Jalankan `agent token` dengan environment database yang **sama** dengan server. Token tersimpan di
+database yang sama; kalau berbeda, agent akan mendapat `401`. Perintah `telegram setup` juga harus
+memakai database dan `MARKAS_SECRET_KEY` yang sama dengan server.
 
 Di mesin agent:
 
@@ -282,9 +299,7 @@ bun run markas agent token <name>
 - Heartbeat basi setelah 10 menit tanpa aktivitas; agent tampil offline.
 - `task claim`, `task list --agent`, `note --agent`, `cal add --agent`, dan `assignTask --by` juga
   menyegarkan heartbeat aktor. Assignment biasa tidak menyegarkan assignee.
-- `agent token` hanya di server; token disimpan sebagai hash di private DB. Kalau
-  `MARKAS_PRIVATE_DATABASE_URL` kosong, token disimpan di board DB dan command mencetak peringatan;
-  untuk produksi pakai private DB.
+- `agent token` hanya di server; token disimpan sebagai hash di database yang sama.
 
 ### Task
 
@@ -442,7 +457,7 @@ TELEGRAM_CHAT_ID=123456789
 printf '%s' "$TELEGRAM_BOT_TOKEN" | bun run markas telegram setup --chat <chat-id>
 ```
 
-- Butuh `MARKAS_SECRET_KEY` dan private DB di env server.
+- Butuh `MARKAS_SECRET_KEY` dan database yang sama dengan server.
 - Kalau dua env Telegram diisi, env menang atas config database.
 - Worker long-polling `getUpdates`; tidak butuh webhook/public URL.
 - Offset update disimpan di Turso; restart tidak mengulang pesan lama.
@@ -555,11 +570,10 @@ Status: `400` invalid body, `401` token salah, `403` bukan orchestrator, `404` t
 
 ### Di mana data tinggal
 
-- Board DB: `agents`, `tasks`, `task_dependencies`, `calendar_events`, `events`.
-- Private DB: `agent_settings`, `agent_secrets`, `agent_tokens`, `requests`, `agent_messages`,
-  `telegram_outbox`, `app_config`.
-- Jika `MARKAS_PRIVATE_DATABASE_URL` kosong, tabel private berada di board DB; server mencetak
-  warning.
+- Satu database Turso berisi board: `agents`, `tasks`, `task_dependencies`, `calendar_events`,
+  `events`.
+- Database yang sama juga berisi data privat: `agent_settings`, `agent_secrets`, `agent_tokens`,
+  `requests`, `agent_messages`, `telegram_outbox`, `app_config`.
 - Tidak ada config yang sengaja disimpan hanya di disk mesin. `MARKAS_SECRET_KEY` ada di env
   (bukan database) dan harus dibackup terpisah.
 
@@ -573,15 +587,15 @@ bun run markas import backup.json
 ```
 
 - Backup ini **hanya board**. Settings, secret, token, request, inbox, outbox, dan config Telegram
-  tidak termasuk.
-- Backup private: pakai backup Turso untuk database private (atau seluruh DB jika menyatu).
+  berada di database yang sama tetapi tidak termasuk output `markas export`.
+- Backup seluruh data: pakai backup Turso untuk database tersebut (mencakup board + private).
 - Simpan `MARKAS_SECRET_KEY` di secret manager/backup terpisah. Tanpa key, nilai terenkripsi tidak
   bisa dibaca.
 - Jangan commit backup; `.gitignore` sudah menutup `backup*.json`.
 
 ### Restart / mesin mati
 
-- Board + private DB tetap di Turso; server reconnect saat hidup.
+- Board + data privat tetap di Turso; server reconnect saat hidup.
 - Worker Telegram melanjutkan dari offset tersimpan; pesan saat down diambil dari antrean Telegram
   (hingga ~24 jam).
 - Request/outbox yang belum diproses tetap di database.
@@ -599,14 +613,14 @@ bun run markas import backup.json
 
 - UI/board publik dan tanpa login; `/api/snapshot` terbuka untuk siapa pun yang bisa mencapai port.
   Jangan expose port ke publik.
-- Settings/secret/pesan/request berada di private DB dan hanya lewat API bertoken.
+- Settings/secret/pesan/request berada di database yang sama dan hanya diakses lewat API bertoken.
 - `/api/snapshot` tidak memuat settings/secret.
 - Token agent disimpan sebagai SHA-256; plaintext hanya tampil sekali.
 - Token orchestrator hanya bisa membaca request dan mengirim Telegram; token worker tidak.
-- Bot token Telegram hanya di server (env atau private DB terenkripsi).
-- `MARKAS_SECRET_KEY` dan token private DB hanya di server; jangan di agent.
+- Bot token Telegram hanya di server (env atau database terenkripsi).
+- `MARKAS_SECRET_KEY` hanya di server; jangan di agent.
 - **Batas OS**: jika agent dan server berjalan sebagai user yang sama dan bisa membaca file/process
-  env server, agent bisa mencuri key/private token. Isolasi API menutup jalur CLI/API normal, bukan
+  env server, agent bisa mencuri key. Isolasi API menutup jalur CLI/API normal, bukan
   akses filesystem. Untuk isolasi nyata: user/container terpisah, secret manager, atau jalankan
   server di direktori yang tidak bisa dibaca agent.
 - Jangan log secret. `secret get` mencetak nilai ke stdout proses pemanggil; jangan diteruskan ke
@@ -627,7 +641,7 @@ bun run markas import backup.json
 | `Flag tidak dikenal: --x` | Typo flag; lihat `--help` |
 | `--due butuh nilai` | Flag value diakhiri tanpa nilai |
 | Telegram tidak menerima pesan | Cek token/chat id, apakah user sudah Start bot, server hidup, `getUpdates` tidak 409 (hapus webhook), allowlist cocok, network keluar |
-| Telegram mengirim tapi tidak masuk | Cek private DB/outbox, bot token, chat id; log server hanya pesan generic |
+| Telegram mengirim tapi tidak masuk | Cek database/outbox, bot token, chat id; log server hanya pesan generic |
 | Config Telegram tidak berubah | Env Telegram menang atas DB; restart server setelah ubah env |
 | `bun run dev` gagal port | Port 3001 dipakai; hentikan proses lama |
 | E2E gagal karena data kosong | Jalankan `bun run seed` dulu; e2e mengasumsikan office terisi |
@@ -664,10 +678,11 @@ bun run test:e2e
 - Token agent tidak expired; rotasi manual.
 - Key belum bisa dirotasi otomatis.
 - Secret yang hilang karena key hilang tidak bisa dipulihkan.
-- Board token dipegang agent; tanpa private DB terpisah, agent bisa menyentuh baris private
+- Board token dipegang agent; dengan satu database, agent bisa menyentuh baris private
   (nilai secret tetap terenkripsi).
 - UI/board tidak punya login.
-- Database/backup private bukan bagian `markas export`.
+- Tabel private berada di database yang sama, tetapi `markas export` hanya board; backup Turso
+  mencakup semuanya.
 
 ## 20. Checklist first-run
 
@@ -675,8 +690,8 @@ bun run test:e2e
 
 - [ ] `bun install`
 - [ ] `.env` dari `.env.example`
-- [ ] Board Turso URL/token (atau `file:.data/dev.db`)
-- [ ] (Disarankan) Private Turso URL/token
+- [ ] Turso URL/token di production (development otomatis `.data/dev.db`)
+- [ ] `NODE_ENV=production` di host production
 - [ ] `bun run secret:key` → `MARKAS_SECRET_KEY` di `.env`
 - [ ] `bun run markas init`
 - [ ] `bun run build && bun run start` (atau `bun run dev`)
@@ -688,7 +703,7 @@ bun run test:e2e
 
 **Agent**
 
-- [ ] `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` board (jangan private/key)
+- [ ] `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` (jangan taruh `MARKAS_SECRET_KEY` di agent)
 - [ ] `MARKAS_SERVER_URL`
 - [ ] `MARKAS_AGENT_TOKEN`
 - [ ] `agent list` berhasil

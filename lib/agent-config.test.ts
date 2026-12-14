@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { generateSecretKey, parseSecretKey } from './crypto.ts'
-import { withTestDb, withTestPrivateDb } from './test-db.ts'
+import { withTestDb } from './test-db.ts'
 import { registerAgent } from './agents.ts'
 import {
   agentHasToken,
@@ -33,7 +33,7 @@ import {
 const key = () => parseSecretKey(generateSecretKey())
 
 test('settings round-trip encrypted and fail with a different key', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const secretKey = key()
     const settings = { profile: { style: 'tegas' }, integrations: { gemini: { voice: 'Kore' } } }
     await setAgentSettings(db, 'agent-1', settings, secretKey)
@@ -44,7 +44,7 @@ test('settings round-trip encrypted and fail with a different key', async () => 
 })
 
 test('settings must be an object and secrets are listable without values', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const secretKey = key()
     await expect(setAgentSettings(db, 'a', [], secretKey)).rejects.toThrow('JSON object')
     await setAgentSecret(db, 'a', 'gemini_api_key', 'super-secret', 'api_key', secretKey)
@@ -63,25 +63,23 @@ test('settings must be an object and secrets are listable without values', async
   })
 })
 
-test('agent tokens resolve to one board agent and rotate', async () => {
-  await withTestDb(async (boardDb) => {
-    await withTestPrivateDb(async (privateDb) => {
-      const agent = await registerAgent(boardDb, { name: 'raka' })
-      expect(await agentHasToken(privateDb, agent.id)).toBe(false)
-      const first = await issueAgentToken(privateDb, agent.id)
-      expect(await agentHasToken(privateDb, agent.id)).toBe(true)
-      expect((await findAgentByToken(boardDb, privateDb, first))?.name).toBe('raka')
-      expect(await findAgentByToken(boardDb, privateDb, 'wrong')).toBeUndefined()
+test('agent tokens resolve to one agent and rotate', async () => {
+  await withTestDb(async (db) => {
+    const agent = await registerAgent(db, { name: 'raka' })
+    expect(await agentHasToken(db, agent.id)).toBe(false)
+    const first = await issueAgentToken(db, agent.id)
+    expect(await agentHasToken(db, agent.id)).toBe(true)
+    expect((await findAgentByToken(db, first))?.name).toBe('raka')
+    expect(await findAgentByToken(db, 'wrong')).toBeUndefined()
 
-      const second = await issueAgentToken(privateDb, agent.id)
-      expect(await findAgentByToken(boardDb, privateDb, first)).toBeUndefined()
-      expect((await findAgentByToken(boardDb, privateDb, second))?.name).toBe('raka')
-    })
+    const second = await issueAgentToken(db, agent.id)
+    expect(await findAgentByToken(db, first)).toBeUndefined()
+    expect((await findAgentByToken(db, second))?.name).toBe('raka')
   })
 })
 
 test('app config encrypts secrets and stores telegram offset', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const secretKey = key()
     await setAppConfig(db, 'telegram_bot_token', 'bot-token', true, secretKey)
     await setTelegramConfig(db, 'bot-token', '123', secretKey)
@@ -97,7 +95,7 @@ test('app config encrypts secrets and stores telegram offset', async () => {
 })
 
 test('telegram env credentials override the database config', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const secretKey = key()
     await setTelegramConfig(db, 'db-token', '123', secretKey)
     await setTelegramOffset(db, 7, secretKey)
@@ -119,7 +117,7 @@ test('telegram env credentials override the database config', async () => {
 })
 
 test('requests are deduplicated and statuses validate', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const input = {
       id: 'tg-123-9',
       source: 'telegram',
@@ -139,7 +137,7 @@ test('requests are deduplicated and statuses validate', async () => {
 })
 
 test('messages are scoped to the recipient and can be read', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const message = await sendAgentMessage(db, {
       fromAgent: 'bos',
       toAgent: 'raka',
@@ -156,7 +154,7 @@ test('messages are scoped to the recipient and can be read', async () => {
 })
 
 test('telegram outbox sends or fails after attempts', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const first = await queueTelegramMessage(db, { chatId: '123', body: 'Selesai' })
     await markTelegramSent(db, first)
     expect(await listPendingTelegramMessages(db)).toEqual([])

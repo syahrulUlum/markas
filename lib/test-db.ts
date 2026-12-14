@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createDb, migrate, migratePrivate, type Db } from './db.ts'
+import { createDb, migrate, type Db } from './db.ts'
 
 async function removeDir(dir: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
@@ -26,19 +26,6 @@ export async function withTestDb<T>(run: (db: Db) => Promise<T>): Promise<T> {
   } finally {
     db.close()
     Bun.gc(true) // finalize statements left open by a failed write (Windows lock)
-    await removeDir(dir)
-  }
-}
-
-export async function withTestPrivateDb<T>(run: (db: Db) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'markas-private-'))
-  const db = createDb(`file:${join(dir, 'private.db').replaceAll('\\', '/')}`)
-  try {
-    await migratePrivate(db)
-    return await run(db)
-  } finally {
-    db.close()
-    Bun.gc(true)
     await removeDir(dir)
   }
 }

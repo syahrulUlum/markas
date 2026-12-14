@@ -46,15 +46,8 @@ Generate the private-data key once, then copy the printed line into `.env`:
 bun run secret:key
 ```
 
-For private agent settings/secrets, you can create a second Turso database and set its URL/token. Both
-are still Turso, so they survive machine restarts; the second database only separates permissions. If
-they are unset, the private tables share the board database — still durable, but agents holding the board
-token can read or tamper with those rows (the values remain encrypted). The server prints a warning:
-
-```dotenv
-MARKAS_PRIVATE_DATABASE_URL=libsql://your-private-database.turso.io
-MARKAS_PRIVATE_AUTH_TOKEN=your-private-token
-```
+All tables, including private agent settings/secrets, live in this single Turso database. Private values
+are encrypted at rest; `MARKAS_SECRET_KEY` is the only key and stays in the server environment.
 
 Then create the schemas:
 
@@ -80,15 +73,9 @@ and accept that the UI has no login.
 
 ### Local-only development
 
-No Turso account is needed. In `.env`:
-
-```dotenv
-TURSO_DATABASE_URL=file:.data/dev.db
-```
-
-Remove the `TURSO_AUTH_TOKEN` line. Create the parent directory first — the SQLite driver does not
-create it: run `mkdir -p .data` on macOS/Linux, or `mkdir .data` on Windows (cmd and PowerShell do not
-treat `#` as a comment, so keep the command on its own line).
+No Turso account or `.env` database setting is needed. When `TURSO_DATABASE_URL` is unset outside
+production, Markas automatically uses `.data/dev.db` and creates the `.data` folder. Set
+`NODE_ENV=production` on the host so a missing URL fails instead of falling back to a local file.
 
 `.data/` and `.env` are git-ignored.
 
@@ -105,15 +92,14 @@ the private agent API and Telegram are disabled.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TURSO_DATABASE_URL` | — (required) | Turso/libSQL URL, or `file:.data/dev.db` locally |
+| `TURSO_DATABASE_URL` | Required in production; local fallback in development | Turso/libSQL URL for the single database |
 | `TURSO_AUTH_TOKEN` | — | Turso token; omit for a local `file:` database |
-| `MARKAS_PRIVATE_DATABASE_URL` | `TURSO_DATABASE_URL` | Optional: separate database for private settings/secrets; use a second Turso database for isolation |
-| `MARKAS_PRIVATE_AUTH_TOKEN` | `TURSO_AUTH_TOKEN` | Optional: token for the private database |
 | `MARKAS_SECRET_KEY` | — | 32-byte base64url key from `bun run secret:key`; required for the private API and Telegram |
 | `TELEGRAM_BOT_TOKEN` | — | Optional; overrides the bot token stored by `markas telegram setup` |
-| `TELEGRAM_CHAT_ID` | — | Optional; overrides the allowlisted chat id stored in the private database |
+| `TELEGRAM_CHAT_ID` | — | Optional; overrides the allowlisted chat id stored in the database |
 | `PORT` | `3001` | HTTP port for `bun run start` / `dev:server` |
 | `HOST` | `127.0.0.1` | Bind address; set `0.0.0.0` for LAN phone access or when a reverse proxy needs a non-loopback bind |
+| `NODE_ENV` | — | Set `production` to require `TURSO_DATABASE_URL` |
 
 Agent machines also need:
 
@@ -122,9 +108,9 @@ Agent machines also need:
 | `MARKAS_SERVER_URL` | `http://127.0.0.1:$PORT` | Base URL of the Markas server for private CLI commands |
 | `MARKAS_AGENT_TOKEN` | — | Per-agent bearer token printed by `markas agent token <name>` |
 
-The board token is used by agents for board commands. The private-database token and `MARKAS_SECRET_KEY`
-are server-only and must never be shipped to agent processes. Credentials are never bundled into the
-browser code and must never be committed.
+The board token is used by agents for board commands. `MARKAS_SECRET_KEY` is server-only and must
+never be shipped to agent processes. Credentials are never bundled into the browser code and must
+never be committed.
 
 ## CLI
 
@@ -250,7 +236,7 @@ bun run markas message read <message-id>
 ## Telegram
 
 Create a bot with BotFather, start a chat with it, then configure it once on the server. The bot token
-is read from stdin and stored encrypted in the private database; the orchestrator never receives it.
+is read from stdin and stored encrypted in the database; the orchestrator never receives it.
 
 ```bash
 printf '%s' "$TELEGRAM_BOT_TOKEN" | bun run markas telegram setup --chat <chat-id>
@@ -285,8 +271,8 @@ bun run markas import backup.json
 one-day point-in-time restore, so export periodically to a location outside the VM. Credentials are not
 included in the backup. Do not commit backups.
 
-This export covers the public board only. Private settings/secrets live in
-`MARKAS_PRIVATE_DATABASE_URL` and are intentionally not included. Back up that database with Turso and
+This export covers the public board only. Private settings/secrets/tokens/requests/outbox live in the
+same Turso database but are intentionally not included. Back up the whole Turso database with Turso and
 keep `MARKAS_SECRET_KEY` outside the machine: without the key, encrypted secrets cannot be read.
 
 ## Deployment
@@ -295,13 +281,12 @@ Markas is a plain Bun app and does not depend on any agent harness at runtime.
 
 1. On the host: `bun install`, `bun run build`, then `bun run start`.
 2. Expose `PORT` (default `3001`) through your reverse proxy or preview URL.
-3. Put `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `MARKAS_PRIVATE_DATABASE_URL`,
-   `MARKAS_PRIVATE_AUTH_TOKEN`, and `MARKAS_SECRET_KEY` in the host's secret store (never in the repo).
+3. Put `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `MARKAS_SECRET_KEY`, and `NODE_ENV=production` in the
+   host's secret store (never in the repo).
 4. Keep a copy of the credentials and the secret key outside the host: if the host is lost, the external
-   Turso databases survive, but you still need the tokens and key to reach/decrypt them.
-5. Data survives restarts because it lives in Turso, not on the host disk. A second private Turso
-   database is recommended for agent isolation; if it is unset, private tables live in the board
-   database and the server warns.
+   Turso database survives, but you still need the token and key to reach/decrypt it.
+5. Data survives restarts because it lives in Turso, not on the host disk. In production, `NODE_ENV=production`
+   makes a missing `TURSO_DATABASE_URL` fail instead of falling back to a local file.
 6. Set `HOST=0.0.0.0` only for LAN phone access or when a reverse proxy requires a non-loopback bind.
 7. Telegram uses long polling from the server, so no public webhook is required. Configure it after the
    server starts; the worker retries every 10 seconds until the config exists.
@@ -313,15 +298,16 @@ Markas is a plain Bun app and does not depend on any agent harness at runtime.
 - The browser only calls `GET /api/snapshot` (plus static assets); it holds no database credentials.
 - Private endpoints require a per-agent bearer token and only return that agent's data. The orchestrator
   is the only role allowed to read requests or queue Telegram messages.
-- The private database token and `MARKAS_SECRET_KEY` belong on the server only; never give them to an
-  agent. The board token is not enough to decrypt private settings/secrets, but it can still read the
-  encrypted rows and the shared board.
+- `MARKAS_SECRET_KEY` belongs on the server only; never give it to an agent. Private values are
+  encrypted at rest, but an agent holding the board token can still read or tamper with private rows
+  (it cannot decrypt them). The token API isolates normal CLI/API access; true isolation needs
+  server-mediated board writes or separate users/containers.
 - Telegram bot tokens are encrypted at rest; the orchestrator never receives them.
 - If agents run as the same OS user as the server, an agent with filesystem access can read the server's
   env and key. True isolation needs separate users/containers per agent; the token API closes the normal
   CLI/API path, not an OS-level breach. On a single machine, run the server from its own user/directory
   and give each agent an env containing only the board token plus its `MARKAS_AGENT_TOKEN`; never put
-  `MARKAS_SECRET_KEY` or `MARKAS_PRIVATE_AUTH_TOKEN` in an agent's env or working tree.
+  `MARKAS_SECRET_KEY` in an agent's env or working tree.
 
 ## Development
 

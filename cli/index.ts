@@ -1,11 +1,4 @@
-import {
-  createDb,
-  createPrivateDb,
-  hasSeparatePrivateDb,
-  migrate,
-  migratePrivate,
-  type Db,
-} from '../lib/db.ts'
+import { createDb, migrate, type Db } from '../lib/db.ts'
 import { getAgentByName, listAgents, registerAgent, setAgentStatus } from '../lib/agents.ts'
 import { issueAgentToken, setTelegramConfig } from '../lib/agent-config.ts'
 import { parseSecretKey } from '../lib/crypto.ts'
@@ -168,20 +161,9 @@ async function agentCommand(db: Db, sub: string | undefined, rest: string[], fla
     const usage = 'Pemakaian: markas agent token <name>'
     const name = need(rest[0], usage)
     const agent = await getAgentByName(db, name)
-    if (!hasSeparatePrivateDb()) {
-      console.error(
-        'MARKAS_PRIVATE_DATABASE_URL belum diset; token disimpan di database board. Gunakan database private di produksi.',
-      )
-    }
-    const privateDb = createPrivateDb()
-    try {
-      await migratePrivate(privateDb)
-      const token = await issueAgentToken(privateDb, agent.id)
-      console.log(`Token ${agent.name}: ${token}`)
-      console.log('Simpan di MARKAS_AGENT_TOKEN pada mesin agent. Token lama tidak berlaku.')
-    } finally {
-      privateDb.close()
-    }
+    const token = await issueAgentToken(db, agent.id)
+    console.log(`Token ${agent.name}: ${token}`)
+    console.log('Simpan di MARKAS_AGENT_TOKEN pada mesin agent. Token lama tidak berlaku.')
     return
   }
 
@@ -511,21 +493,17 @@ async function telegramCommand(
   sub: string | undefined,
   rest: string[],
   flags: Flags,
+  db?: Db,
 ): Promise<void> {
   if (sub === 'setup') {
     const usage = 'Pemakaian: markas telegram setup --chat <id> (token bot dari stdin)'
     const chatId = need(stringFlag(flags, 'chat'), usage)
+    if (!db) throw new Error('Telegram setup requires a database connection')
     const token = (await readStdin()).trim()
     if (token === '') throw new Error('Bot token kosong.')
     const key = parseSecretKey()
-    const privateDb = createPrivateDb()
-    try {
-      await migratePrivate(privateDb)
-      await setTelegramConfig(privateDb, token, chatId, key)
-      console.log('Telegram dikonfigurasi. Worker server akan memakai config ini.')
-    } finally {
-      privateDb.close()
-    }
+    await setTelegramConfig(db, token, chatId, key)
+    console.log('Telegram dikonfigurasi. Worker server akan memakai config ini.')
     return
   }
   if (sub === 'send') {
@@ -566,16 +544,9 @@ async function dispatchApi(words: string[], flags: Flags): Promise<void> {
 
 async function dispatch(db: Db, words: string[], flags: Flags): Promise<void> {
   switch (words[0]) {
-    case 'init': {
-      const privateDb = createPrivateDb()
-      try {
-        await migratePrivate(privateDb)
-      } finally {
-        privateDb.close()
-      }
+    case 'init':
       console.log('Database siap.')
       return
-    }
 
     case 'export':
       console.log(JSON.stringify(await exportAll(db), null, 2))
@@ -601,7 +572,7 @@ async function dispatch(db: Db, words: string[], flags: Flags): Promise<void> {
       return
 
     case 'telegram':
-      await telegramCommand(words[1], words.slice(2), flags)
+      await telegramCommand(words[1], words.slice(2), flags, db)
       return
 
     case 'note': {

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { generateSecretKey, parseSecretKey } from '../lib/crypto.ts'
-import { withTestPrivateDb } from '../lib/test-db.ts'
+import { withTestDb } from '../lib/test-db.ts'
 import {
   getTelegramConfig,
   listPendingTelegramMessages,
@@ -13,7 +13,7 @@ import { flushTelegramOutbox, handleTelegramUpdates, telegramRequestId } from '.
 const key = () => parseSecretKey(generateSecretKey())
 
 test('only allowlisted telegram chats become requests, and replays are ignored', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const secretKey = key()
     await setTelegramConfig(db, 'bot-token', '123', secretKey)
     const config = (await getTelegramConfig(db, secretKey))!
@@ -47,7 +47,7 @@ function fakeFetch(
 }
 
 test('outbox sends pending messages and retries failures', async () => {
-  await withTestPrivateDb(async (db) => {
+  await withTestDb(async (db) => {
     const secretKey = key()
     await setTelegramConfig(db, 'bot-token', '123', secretKey)
     const config = (await getTelegramConfig(db, secretKey))!
