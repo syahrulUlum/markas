@@ -250,7 +250,7 @@
     border-radius: 999px;
     background: var(--surface-2);
     color: var(--muted);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 700;
   }
 
@@ -343,7 +343,7 @@
     border-radius: 6px;
     background: var(--surface-2);
     color: var(--ink);
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -353,7 +353,7 @@
   time {
     margin-left: auto;
     color: var(--muted);
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

@@ -28,8 +28,13 @@
   }
 
   let page = $state<Page>(pageFromHash(location.hash))
+  let mainEl = $state<HTMLElement | null>(null)
   let now = $state(new Date().toISOString())
   const poll = new SnapshotPoll()
+
+  $effect(() => {
+    document.title = `${labels[page]} — Markas`
+  })
 
   const statusLabel = $derived(
     poll.status === 'loading' ? 'Menghubungkan…' : poll.status === 'ready' ? 'Terhubung' : 'Gagal',
@@ -94,7 +99,15 @@
 
   onMount(() => {
     const onHashChange = () => {
-      page = pageFromHash(location.hash)
+      const next = pageFromHash(location.hash)
+      const changed = next !== page
+      page = next
+      if (changed) {
+        queueMicrotask(() => {
+          window.scrollTo(0, 0)
+          mainEl?.focus({ preventScroll: true })
+        })
+      }
     }
     const clock = setInterval(() => {
       now = new Date().toISOString()
@@ -117,6 +130,11 @@
 </script>
 
 <div class="shell" class:office-mode={page === 'kantor'}>
+  <button
+    type="button"
+    class="skip-link"
+    onclick={() => mainEl?.focus({ preventScroll: true })}
+  >Lewati ke konten</button>
   <header class="topbar">
     <a class="brand" href="#/kantor">
       <span class="brand-mark" aria-hidden="true">
@@ -174,7 +192,7 @@
     </div>
   {/if}
 
-  <main class:office-main={page === 'kantor'}>
+  <main bind:this={mainEl} tabindex="-1" class:office-main={page === 'kantor'}>
     {#if page === 'kantor'}
       {#if poll.status === 'loading' && !poll.data}
         <p class="loading" style="padding: 16px;">Memuat data…</p>

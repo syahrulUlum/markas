@@ -11,7 +11,30 @@
   let { open, title, onclose, children }: Props = $props()
   let closeButton = $state<HTMLButtonElement | null>(null)
   let sheet = $state<HTMLDivElement | null>(null)
+  let overlay = $state<HTMLDivElement | null>(null)
   let opener: HTMLElement | null = null
+
+  $effect(() => {
+    if (!open || !overlay) return
+    const restore: HTMLElement[] = []
+    let node: HTMLElement | null = overlay
+    while (node?.parentElement) {
+      const parent: HTMLElement = node.parentElement
+      for (const sibling of parent.children) {
+        if (sibling !== node && sibling instanceof HTMLElement && !sibling.inert) {
+          sibling.inert = true
+          restore.push(sibling)
+        }
+      }
+      node = parent
+    }
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      for (const element of restore) element.inert = false
+      document.body.style.overflow = previousOverflow
+    }
+  })
 
   $effect(() => {
     if (!open) return
@@ -56,7 +79,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if open}
-  <div class="overlay">
+  <div class="overlay" bind:this={overlay}>
     <button type="button" class="backdrop" tabindex="-1" aria-label="Tutup" onclick={onclose}></button>
     <div class="sheet" role="dialog" aria-modal="true" aria-label={title} bind:this={sheet}>
       <span class="handle" aria-hidden="true"></span>

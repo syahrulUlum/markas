@@ -68,19 +68,25 @@ export interface AgendaSummary {
   overdue: number
 }
 
+export function overdueTasks(tasks: Task[], now: Date): Task[] {
+  const today = jakartaDayKey(now.toISOString())
+  return tasks
+    .filter(
+      (task) => task.status !== 'done' && task.dueAt !== null && jakartaDayKey(task.dueAt) < today,
+    )
+    .sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt)))
+}
+
 export function agendaSummary(
   calendar: CalendarEvent[],
   tasks: Task[],
   now: Date,
 ): AgendaSummary {
   const items = agendaDays(calendar, tasks, now).flatMap((day) => day.items)
-  const today = jakartaDayKey(now.toISOString())
   return {
     agenda: items.filter((item) => item.kind === 'event').length,
     due: items.filter((item) => item.kind === 'due').length,
     // Calendar counters are day-based, so today's deadlines stay in the agenda all day.
-    overdue: tasks.filter(
-      (task) => task.status !== 'done' && task.dueAt !== null && jakartaDayKey(task.dueAt) < today,
-    ).length,
+    overdue: overdueTasks(tasks, now).length,
   }
 }

@@ -3,7 +3,7 @@
   import { formatJakarta, jakartaDayKey } from '../../lib/time.ts'
   import Badge from '../components/Badge.svelte'
   import BottomSheet from '../components/BottomSheet.svelte'
-  import { agendaDays, weekHeading } from '../lib/calendar.ts'
+  import { agendaDays, overdueTasks, weekHeading } from '../lib/calendar.ts'
   import type { AgendaItem } from '../lib/calendar.ts'
   import { statusLabel } from '../lib/format.ts'
 
@@ -28,6 +28,7 @@
     })),
   )
   const filteredMobileDays = $derived(week.filter((entry) => entry.items.length > 0))
+  const overdue = $derived(overdueTasks(snapshot.tasks, new Date(snapshot.fetchedAt)))
 
   const longDay = new Intl.DateTimeFormat('id-ID', {
     weekday: 'long',
@@ -87,6 +88,7 @@
 
 {#snippet itemTile(item: AgendaItem)}
   {@const agent = itemAgent(item)}
+  {@const eventKind = item.kind === 'event' ? findEvent(item.id)?.kind : null}
   <li>
     <button
       type="button"
@@ -97,7 +99,13 @@
     >
       <div class="item-top">
         <span class="item-time">{timeOf(item.at)} WIB</span>
-        <span class="item-kind">{item.kind === 'event' ? 'Agenda' : 'Tenggat'}</span>
+        <span class="item-kind">
+          {item.kind === 'event'
+            ? eventKind && eventKind !== 'event'
+              ? eventKind
+              : 'Agenda'
+            : 'Tenggat'}
+        </span>
       </div>
       <span class="title">{item.title}</span>
       {#if agent}
@@ -144,6 +152,44 @@
     </button>
   </div>
 </div>
+
+{#if overdue.length > 0}
+  <section class="overdue" aria-label="Tugas terlambat">
+    <header class="overdue-head">
+      <h2>Terlambat</h2>
+      <span class="overdue-count">{overdue.length}</span>
+    </header>
+    <ul class="overdue-items">
+      {#each overdue as task (task.id)}
+        {@const owner = task.assignee
+          ? snapshot.agents.find((agent) => agent.id === task.assignee)
+          : undefined}
+        <li>
+          <button
+            type="button"
+            class="overdue-item"
+            aria-haspopup="dialog"
+            onclick={() =>
+              (selected = { kind: 'due', id: task.id, title: task.title, at: task.dueAt ?? '' })}
+          >
+            <span class="overdue-title">{task.title}</span>
+            <span class="overdue-meta">
+              <span class="overdue-date">{formatJakarta(task.dueAt ?? '')} WIB</span>
+              {#if owner}
+                <span class="overdue-agent">
+                  <span class="who-av" style={`--c:${owner.color}`}>
+                    {owner.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  {owner.name}
+                </span>
+              {/if}
+            </span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
 
 <div class="mobile-strip" aria-hidden="true">
   {#each week as entry (entry.day)}
@@ -235,6 +281,12 @@
           />
         </dd>
       </div>
+      {#if selectedEvent && selectedEvent.kind !== 'event'}
+        <div class="row">
+          <dt>Jenis agenda</dt>
+          <dd>{selectedEvent.kind}</dd>
+        </div>
+      {/if}
       <div class="row">
         <dt>Waktu</dt>
         <dd>
@@ -360,7 +412,7 @@
 
   .strip-wk {
     color: var(--muted);
-    font-size: 0.62rem;
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
   }
@@ -399,6 +451,101 @@
 
   .sdot.due {
     background: var(--amber);
+  }
+
+  .overdue {
+    margin-bottom: 14px;
+    padding: 14px;
+    border: 1px solid rgb(228 87 46 / 35%);
+    border-radius: 16px;
+    background: #fff8f6;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .overdue-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .overdue-head h2 {
+    margin: 0;
+    color: #932a0b;
+    font-size: 0.88rem;
+    font-weight: 800;
+  }
+
+  .overdue-count {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #fdeae4;
+    color: #932a0b;
+    font-size: 0.75rem;
+    font-weight: 800;
+  }
+
+  .overdue-items {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .overdue-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 11px;
+    border: 1px solid rgb(228 87 46 / 22%);
+    border-radius: 11px;
+    background: #ffffff;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .overdue-item:hover {
+    box-shadow: var(--shadow-sm);
+  }
+
+  .overdue-title {
+    min-width: 0;
+    color: var(--ink);
+    font-size: 0.84rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .overdue-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .overdue-date {
+    color: #b43c19;
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .overdue-agent {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: capitalize;
   }
 
   .empty-box {
@@ -496,7 +643,7 @@
 
   .item-time {
     color: var(--muted);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -506,8 +653,9 @@
     border-radius: 999px;
     background: rgb(27 23 41 / 6%);
     color: var(--ink);
-    font-size: 0.63rem;
+    font-size: 0.75rem;
     font-weight: 700;
+    text-transform: capitalize;
   }
 
   .item[data-kind='event'] .item-kind {
@@ -534,7 +682,7 @@
     gap: 6px;
     margin-top: 2px;
     color: var(--muted);
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     font-weight: 600;
     text-transform: capitalize;
   }
@@ -644,7 +792,7 @@
 
     .col-wk {
       color: var(--muted);
-      font-size: 0.68rem;
+      font-size: 0.75rem;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.04em;
@@ -669,7 +817,7 @@
 
     .col-mo {
       color: var(--muted);
-      font-size: 0.72rem;
+      font-size: 0.78rem;
       font-weight: 600;
     }
 
@@ -679,7 +827,7 @@
       border-radius: 999px;
       background: rgb(228 87 46 / 14%);
       color: #b43c19;
-      font-size: 0.64rem;
+      font-size: 0.75rem;
       font-weight: 800;
       white-space: nowrap;
     }

@@ -169,7 +169,13 @@
 
           <div class="task-box" class:idle={!task} class:blocked={task?.status === 'blocked'}>
             <div class="task-head">
-              <span class="task-label">{task?.status === 'blocked' ? 'Tugas terhambat' : 'Tugas aktif'}</span>
+              <span class="task-label">
+                {task?.status === 'blocked'
+                  ? 'Tugas terhambat'
+                  : task?.status === 'done'
+                    ? 'Tugas selesai'
+                    : 'Tugas aktif'}
+              </span>
               {#if task}
                 <Badge
                   label={statusLabel(task.status)}
@@ -455,7 +461,7 @@
 
   .task-label {
     color: var(--muted);
-    font-size: 0.64rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -493,14 +499,14 @@
 
   .stats {
     color: var(--muted);
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     font-weight: 600;
   }
 
   .seen {
     margin-left: auto;
     color: var(--muted);
-    font-size: 0.72rem;
+    font-size: 0.78rem;
     font-weight: 500;
   }
 

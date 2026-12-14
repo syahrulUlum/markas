@@ -116,7 +116,7 @@ test('agent sheet traps focus and restores it on close', async ({ page }) => {
 })
 
 test.describe('mobile', () => {
-  test.use({ viewport: { width: 375, height: 667 } })
+  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true })
 
   test('opens on Direksi, offers Semua, and scrolls the room bar without page overflow', async ({ page }) => {
     const errors = trackErrors(page)
@@ -124,7 +124,10 @@ test.describe('mobile', () => {
 
     await expect(page.locator('canvas')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Direksi' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('.agent-label[data-orchestrator="true"]')).toBeVisible()
+    const bossLabel = page.locator('.agent-label[data-orchestrator="true"]')
+    await expect(bossLabel).toBeVisible()
+    const labelHeight = await bossLabel.evaluate((el) => el.getBoundingClientRect().height)
+    expect(Math.round(labelHeight)).toBeGreaterThanOrEqual(44)
 
     const rooms = page.locator('.rooms')
     const bar = await rooms.evaluate((element) => ({

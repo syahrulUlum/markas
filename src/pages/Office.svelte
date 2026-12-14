@@ -156,6 +156,7 @@
 </script>
 
 <div class="office">
+  <h1 class="sr-only">Kantor</h1>
   {#if failed}
     <div class="fallback">
       <div class="fallback-head">
@@ -412,19 +413,20 @@
     align-items: center;
     gap: 5px;
     max-width: 210px;
-    min-height: 26px;
-    padding: 3px 9px 3px 7px;
+    min-height: 34px;
+    padding: 4px 10px 4px 8px;
     border: 1px solid rgb(27 23 41 / 12%);
     border-radius: 999px;
     background: rgb(255 255 255 / 95%);
     box-shadow: 0 4px 14px rgb(27 23 41 / 14%), 0 1px 3px rgb(27 23 41 / 8%);
     color: var(--ink);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 700;
     line-height: 1.1;
     white-space: nowrap;
     pointer-events: auto;
     cursor: pointer;
+    touch-action: manipulation;
     backdrop-filter: blur(8px);
     transition: box-shadow 0.15s ease, opacity 0.15s ease;
   }
@@ -488,7 +490,7 @@
     max-width: 104px;
     overflow: hidden;
     color: #6c5b4b;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 500;
     text-overflow: ellipsis;
   }
@@ -539,7 +541,7 @@
     align-items: center;
     gap: 5px;
     color: var(--muted);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
@@ -612,7 +614,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--muted);
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
@@ -726,7 +728,7 @@
   .eyebrow {
     margin: 0;
     color: var(--orange);
-    font-size: 0.65rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -738,7 +740,7 @@
     background: var(--surface-2);
     border: 1px solid var(--line);
     color: var(--muted);
-    font-size: 0.66rem;
+    font-size: 0.75rem;
     font-weight: 700;
   }
 
@@ -789,7 +791,7 @@
   .mission-who {
     flex: none;
     color: var(--muted);
-    font-size: 0.69rem;
+    font-size: 0.75rem;
     text-transform: capitalize;
   }
 
@@ -802,9 +804,11 @@
   }
 
   .mission-link {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     color: var(--orange);
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     font-weight: 700;
     text-decoration: none;
   }
@@ -912,7 +916,7 @@
   .fallback-room .state {
     margin-left: auto;
     color: var(--muted);
-    font-size: 0.74rem;
+    font-size: 0.78rem;
   }
 
   .sheet-hero {
@@ -994,7 +998,7 @@
     }
 
     .stat {
-      font-size: 0.66rem;
+      font-size: 0.75rem;
     }
 
     .stat b {
@@ -1029,7 +1033,7 @@
       flex: none;
       min-height: 44px;
       padding: 0 10px;
-      font-size: 0.72rem;
+      font-size: 0.75rem;
     }
 
     .zoom-controls {
@@ -1054,6 +1058,12 @@
   @media (min-width: 768px) {
     .office {
       inset: 0;
+    }
+  }
+
+  @media (pointer: coarse) {
+    :global(.agent-label) {
+      min-height: 44px;
     }
   }
 </style>

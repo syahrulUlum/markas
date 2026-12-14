@@ -196,10 +196,12 @@
   </div>
 
   {#if visible.length === 0}
-    <div class="empty-box mobile-only">
+    <div class="empty-box" class:mobile-only={filteredByAgent.length > 0}>
       <p class="empty">Tidak ada tugas yang cocok dengan filter ini.</p>
     </div>
-  {:else}
+  {/if}
+
+  {#if visible.length > 0}
     <ul class="list">
       {#each visible as task (task.id)}
         {@render taskCard(task, filter === 'all')}
@@ -207,28 +209,30 @@
     </ul>
   {/if}
 
-  <div class="kanban">
-    {#each grouped as column (column.status)}
-      <section class="column" aria-label={statusLabel(column.status)}>
-        <header class="column-head" style={`--col:${column.color}; --tint:${column.tint}`}>
-          <span class="column-title">
-            <span class="column-dot"></span>
-            <h2>{statusLabel(column.status)}</h2>
-          </span>
-          <span class="column-count">{column.tasks.length}</span>
-        </header>
-        {#if column.tasks.length === 0}
-          <p class="column-empty">Kosong</p>
-        {:else}
-          <ul class="cards">
-            {#each column.tasks as task (task.id)}
-              {@render taskCard(task, false)}
-            {/each}
-          </ul>
-        {/if}
-      </section>
-    {/each}
-  </div>
+  {#if filteredByAgent.length > 0}
+    <div class="kanban">
+      {#each grouped as column (column.status)}
+        <section class="column" aria-label={statusLabel(column.status)}>
+          <header class="column-head" style={`--col:${column.color}; --tint:${column.tint}`}>
+            <span class="column-title">
+              <span class="column-dot"></span>
+              <h2>{statusLabel(column.status)}</h2>
+            </span>
+            <span class="column-count">{column.tasks.length}</span>
+          </header>
+          {#if column.tasks.length === 0}
+            <p class="column-empty">Kosong</p>
+          {:else}
+            <ul class="cards">
+              {#each column.tasks as task (task.id)}
+                {@render taskCard(task, false)}
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/each}
+    </div>
+  {/if}
 {/if}
 
 <BottomSheet
@@ -291,13 +295,22 @@
 
   .toolbar {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px;
     margin-bottom: 14px;
+    padding-bottom: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .toolbar::-webkit-scrollbar {
+    display: none;
   }
 
   .agent-chip {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 7px;
     min-height: 44px;
@@ -373,7 +386,7 @@
     border-radius: 999px;
     background: var(--surface-2);
     color: var(--muted);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -462,7 +475,7 @@
     border-radius: 6px;
     background: var(--surface-2);
     color: var(--muted);
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 800;
     line-height: 1.3;
   }
@@ -497,7 +510,7 @@
     padding-top: 9px;
     border-top: 1px solid var(--surface-2);
     color: var(--muted);
-    font-size: 0.74rem;
+    font-size: 0.78rem;
   }
 
   .who {
@@ -530,7 +543,7 @@
     border-radius: 6px;
     background: var(--surface-2);
     color: var(--muted);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }

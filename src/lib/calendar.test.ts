@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { agendaDays, agendaSummary, weekHeading } from './calendar.ts'
+import { agendaDays, agendaSummary, overdueTasks, weekHeading } from './calendar.ts'
 import type { CalendarEvent, Task } from '../../lib/types.ts'
 
 test('agenda merges events and task due dates by Jakarta day', () => {
@@ -75,4 +75,18 @@ test('agenda summary counts the next seven days and flags past-due tasks', () =>
   ] as Task[]
 
   expect(agendaSummary(events, tasks, now)).toEqual({ agenda: 1, due: 3, overdue: 1 })
+})
+
+test('overdueTasks lists open tasks past their Jakarta day, earliest due first', () => {
+  const tasks = [
+    { id: 't1', title: 'Lewat sore', dueAt: '2026-12-02T10:00:00.000Z', status: 'blocked' },
+    { id: 't2', title: 'Hari ini', dueAt: '2026-12-03T00:30:00.000Z', status: 'doing' },
+    { id: 't3', title: 'Selesai', dueAt: '2026-12-01T00:00:00.000Z', status: 'done' },
+    { id: 't4', title: 'Tanpa tenggat', dueAt: null, status: 'todo' },
+    { id: 't5', title: 'Lewat malam', dueAt: '2026-12-02T16:59:00.000Z', status: 'todo' },
+  ] as Task[]
+  expect(overdueTasks(tasks, new Date('2026-12-03T02:00:00.000Z')).map((task) => task.id)).toEqual([
+    't1',
+    't5',
+  ])
 })
